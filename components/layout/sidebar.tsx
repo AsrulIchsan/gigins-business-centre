@@ -197,8 +197,12 @@ export function Sidebar() {
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
           {navigationSections
             .filter((section) => {
-              // Sembunyikan bagian portal owner jika bukan akun OWNER
-              if (section.title.includes("PORTAL & KEAMANAN") && user?.role !== "OWNER") {
+              // Sembunyikan bagian portal owner dan laporan & akuntansi jika bukan akun OWNER
+              if (
+                (section.title.includes("PORTAL & KEAMANAN") ||
+                  section.title.includes("LAPORAN & AKUNTANSI")) &&
+                user?.role !== "OWNER"
+              ) {
                 return false;
               }
               return true;

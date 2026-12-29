@@ -215,12 +215,18 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 6. Proteksi Halaman PBF & Pembelian — HANYA UNTUK ROLE OWNER
-  const isPbfRoute =
+  // 6. Proteksi Halaman PBF, Pembelian & Laporan/Akuntansi — HANYA UNTUK ROLE OWNER
+  //    (Catatan: /laporan/stok-alert tetap terbuka karena tautan stok dari dashboard operasional)
+  const isOwnerOnlyRoute =
     pathname.startsWith("/inventory/pbf") ||
     pathname.startsWith("/pembelian") ||
-    /^\/b\/[^/]+\/(inventory\/pbf|pembelian)(\/|$)/.test(pathname);
-  if (isPbfRoute && payload.platformRole !== "OWNER") {
+    pathname.startsWith("/akuntansi") ||
+    pathname === "/laporan" ||
+    pathname.startsWith("/laporan/shift") ||
+    pathname.startsWith("/laporan/analitik") ||
+    /^\/b\/[^/]+\/(inventory\/pbf|pembelian|akuntansi)(\/|$)/.test(pathname) ||
+    /^\/b\/[^/]+\/laporan(\/(shift|analitik))?\/?$/.test(pathname);
+  if (isOwnerOnlyRoute && payload.platformRole !== "OWNER") {
     const accesses = Array.isArray(payload.businessAccesses) ? payload.businessAccesses : [];
     const firstAccess = accesses[0];
     const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";

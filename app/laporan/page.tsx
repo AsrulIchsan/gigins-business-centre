@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   Calendar,
   Printer,
@@ -30,6 +31,8 @@ import {
   Plus,
   Coins,
   Trash2,
+  ShieldAlert,
+  Loader2,
 } from "lucide-react";
 import { useBusinessStore } from "@/lib/business-store";
 import { useAuth } from "@/lib/use-auth";
@@ -53,7 +56,7 @@ type TabType = "SALES" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_RECON" | "JOURN
 
 export default function LaporanAkuntansiPage() {
   const { activeBusiness } = useBusinessStore();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const isOwner = user?.role === "OWNER";
   const canDeleteHistory =
     user?.role === "OWNER" ||
@@ -107,8 +110,13 @@ export default function LaporanAkuntansiPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isOwner) {
+      setIsLoading(false);
+      return;
+    }
     fetchSalesData();
-  }, [activeBusiness?.slug]);
+  }, [activeBusiness?.slug, isOwner, authLoading]);
 
   useEffect(() => {
     if (!isOwner && activeTab === "BALANCE_SHEET") {
@@ -352,6 +360,36 @@ export default function LaporanAkuntansiPage() {
     link.click();
     document.body.removeChild(link);
   };
+
+  if (authLoading) {
+    return (
+      <div className="py-16 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+        Memverifikasi akses...
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    return (
+      <Card className="max-w-lg mx-auto mt-10 border-rose-200 bg-rose-50/50">
+        <CardHeader className="text-center space-y-2">
+          <ShieldAlert className="h-10 w-10 text-rose-600 mx-auto" />
+          <CardTitle className="text-base text-rose-900">Akses Ditolak</CardTitle>
+          <CardDescription className="text-xs text-rose-700">
+            Halaman Laporan &amp; Akuntansi hanya dapat diakses oleh akun dengan role <strong>OWNER</strong>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex justify-center pb-6">
+          <Link href={activeBusiness?.slug ? `/b/${activeBusiness.slug}/pos` : "/pos"}>
+            <Button size="sm" variant="outline" className="text-xs">
+              Kembali ke Kasir POS
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">

@@ -20,9 +20,11 @@ export function BottomNav() {
     { title: "POS Kasir", href: "/pos/mobile", icon: ShoppingCart, highlight: true },
     { title: "Opname HP", href: "/inventory/opname", icon: Boxes },
     ...(isOwner
-      ? [{ title: isPharmacy ? "Faktur PBF" : "Faktur Masuk", href: "/pembelian/mobile", icon: Truck }]
+      ? [
+          { title: isPharmacy ? "Faktur PBF" : "Faktur Masuk", href: "/pembelian/mobile", icon: Truck },
+          { title: "Laporan", href: "/laporan", icon: BarChart3 },
+        ]
       : []),
-    { title: "Laporan", href: "/laporan", icon: BarChart3 },
   ];
 
   return (
