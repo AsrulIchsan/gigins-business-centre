@@ -37,7 +37,7 @@ export interface BusinessAccess {
   businessId: string;
   businessSlug: string;
   businessName: string;
-  businessType: "PHARMACY" | "RETAIL_TOYS";
+  businessType: "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC";
   role: BusinessRole;
   permissions: Permission[];
 }

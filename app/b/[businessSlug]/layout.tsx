@@ -47,6 +47,7 @@ export async function generateMetadata({ params }: { params: { businessSlug: str
   const slugToName: Record<string, string> = {
     "apotik-tamansari": "Apotik Tamansari",
     "toko-mainan-pasar-lelea": "Toko Mainan Pasar Lelea",
+    "toko-plastik": "Toko Plastik",
   };
   const name = slugToName[params.businessSlug] ?? "Gigin's Business Centre";
   return { title: `${name} — Gigin's Business Centre` };

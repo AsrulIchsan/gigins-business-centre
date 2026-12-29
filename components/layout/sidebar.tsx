@@ -55,6 +55,7 @@ export function Sidebar() {
   const { user, logout } = useAuth();
   const { isOpen, close } = useSidebarStore();
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
   const isOwner = user?.role === "OWNER";
 
   // Dynamic Navigation Sections based on Business Type
@@ -111,17 +112,17 @@ export function Sidebar() {
       ]
     : [
         {
-          title: "OPERASIONAL TOKO MAINAN",
+          title: isPlastic ? "OPERASIONAL TOKO PLASTIK" : "OPERASIONAL TOKO MAINAN",
           items: [
             { title: "Dashboard Overview", href: "/", icon: LayoutDashboard },
-            { title: "Kasir POS Mainan (Desktop)", href: "/pos", icon: ShoppingCart },
+            { title: isPlastic ? "Kasir POS Plastik (Desktop)" : "Kasir POS Mainan (Desktop)", href: "/pos", icon: ShoppingCart },
             { title: "Riwayat Pesanan (POS & Online)", href: "/pos?tab=history", icon: Clock },
             { title: "Kasir HP (Scan Barcode)", href: "/pos/mobile", icon: Smartphone, badge: "HP/Cam", isMobileSpecial: true },
             { title: "Retur Penjualan", href: "/pos/retur", icon: RotateCcw },
           ],
         },
         {
-          title: "KATALOG MAINAN & GUDANG",
+          title: isPlastic ? "KATALOG PLASTIK & GUDANG" : "KATALOG MAINAN & GUDANG",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Tag },
             { title: "Inventory", href: "/inventory/kartu-stok", icon: Boxes },
@@ -138,7 +139,7 @@ export function Sidebar() {
           title: "CRM & PELANGGAN TOKO",
           items: [
             { title: "Member & Diskon Pelanggan", href: "/crm/member", icon: Users },
-            { title: "WhatsApp Promo Mainan", href: "/crm/whatsapp", icon: MessageSquare, badge: "WA" },
+            { title: isPlastic ? "WhatsApp Promo Plastik" : "WhatsApp Promo Mainan", href: "/crm/whatsapp", icon: MessageSquare, badge: "WA" },
           ],
         },
         {

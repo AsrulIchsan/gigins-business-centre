@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type BusinessType = "PHARMACY" | "RETAIL_TOYS";
+export type BusinessType = "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC";
 export type BusinessRole = "OWNER" | "MANAGER" | "KASIR";
 
 export interface BusinessStats {
@@ -108,6 +108,43 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
       totalStockValue: 95400000,
       stockAlerts: 1,
       lowStockCount: 2,
+    },
+  },
+  {
+    id: "biz-toko-plastik",
+    name: "Toko Plastik",
+    slug: "toko-plastik",
+    type: "RETAIL_PLASTIC",
+    typeLabel: "Retail & Grosir Plastik",
+    tagline: "Pusat Kantong Plastik, Kemasan & Perlengkapan Usaha",
+    description: "Unit Bisnis Penjualan Grosir & Eceran Aneka Plastik, Kantong Kresek, Cup, Sedotan & Kemasan",
+    address: "Alamat Toko Plastik (dapat diperbarui oleh Owner)",
+    phone: "-",
+    themeColor: "indigo",
+    role: "OWNER",
+    responsiblePerson: "Gigin (Owner / Pengelola Toko)",
+    licenseNumber: "-",
+    enabledModules: [
+      "pos",
+      "pos_mobile",
+      "inventory",
+      "kartu_stok",
+      "opname",
+      "purchasing",
+      "retur",
+      "crm",
+      "whatsapp",
+      "accounting",
+      "reports",
+      "barcode_scanning",
+      "wholesale_pricing",
+    ],
+    stats: {
+      todaySales: 0,
+      txCount: 0,
+      totalStockValue: 0,
+      stockAlerts: 0,
+      lowStockCount: 0,
     },
   },
 ];

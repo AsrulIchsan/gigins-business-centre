@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 const businessAssignmentSchema = z.object({
   slug: z.string().trim().min(1).max(100),
   name: z.string().trim().min(1).max(150),
-  type: z.enum(["PHARMACY", "RETAIL_TOYS"]),
+  type: z.enum(["PHARMACY", "RETAIL_TOYS", "RETAIL_PLASTIC"]),
   role: z.enum(["OWNER", "MANAGER", "KASIR"]),
   permissions: z.array(z.string().max(60)).max(50),
 });

@@ -34,6 +34,7 @@ export default function MobilePosPage() {
   const { user } = useAuth();
   const isDynamic = pathname?.startsWith("/b/");
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
   const backHref = isDynamic ? `/b/${activeBusiness.slug}/dashboard` : "/";
 
   const [cart, setCart] = useState<{ product: MockProduct; qty: number; unitName: string; price: number }[]>([]);
@@ -158,7 +159,7 @@ export default function MobilePosPage() {
   return (
     <div className="max-w-md mx-auto min-h-[90vh] flex flex-col justify-between pb-20">
       {/* Mobile Header */}
-      <div className={`${isPharmacy ? "bg-emerald-700" : "bg-gradient-to-r from-amber-600 to-orange-600"} text-white p-4 rounded-b-2xl shadow-md sticky top-0 z-20`}>
+      <div className={`${isPharmacy ? "bg-emerald-700" : isPlastic ? "bg-gradient-to-r from-indigo-700 to-blue-600" : "bg-gradient-to-r from-amber-600 to-orange-600"} text-white p-4 rounded-b-2xl shadow-md sticky top-0 z-20`}>
         <div className="flex items-center justify-between mb-3">
           <Link href={backHref} className="p-1 rounded-full hover:bg-black/10">
             <ArrowLeft className="h-5 w-5" />
@@ -166,7 +167,7 @@ export default function MobilePosPage() {
           <div className="text-center">
             <h1 className="font-bold text-sm">POS Kasir Mobile</h1>
             <p className="text-[10px] text-white/90">
-              Kasir: <b>{user?.name || "Kasir HP"}</b> &bull; {isPharmacy ? "Apotik" : "Toko Mainan"}
+              Kasir: <b>{user?.name || "Kasir HP"}</b> &bull; {isPharmacy ? "Apotik" : isPlastic ? "Toko Plastik" : "Toko Mainan"}
             </p>
           </div>
           <button

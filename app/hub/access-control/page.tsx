@@ -47,7 +47,7 @@ interface UserAccount {
   assignedBusinesses: {
     slug: string;
     name: string;
-    type: "PHARMACY" | "RETAIL_TOYS";
+    type: "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC";
     role: BusinessRole;
     permissions: Permission[];
   }[];
@@ -133,6 +133,10 @@ export default function AccessControlPage() {
   const [roleMainan, setRoleMainan] = useState<BusinessRole>("KASIR");
   const [permissionsMainan, setPermissionsMainan] = useState<Permission[]>(["can_stock_opname"]);
 
+  const [assignPlastik, setAssignPlastik] = useState(false);
+  const [rolePlastik, setRolePlastik] = useState<BusinessRole>("KASIR");
+  const [permissionsPlastik, setPermissionsPlastik] = useState<Permission[]>(["can_stock_opname"]);
+
   // Open Modal for Add
   function handleOpenAdd() {
     setEditingUserId(null);
@@ -148,6 +152,9 @@ export default function AccessControlPage() {
     setAssignMainan(false);
     setRoleMainan("KASIR");
     setPermissionsMainan([...DEFAULT_PERMISSIONS.KASIR]);
+    setAssignPlastik(false);
+    setRolePlastik("KASIR");
+    setPermissionsPlastik([...DEFAULT_PERMISSIONS.KASIR]);
     setIsModalOpen(true);
   }
 
@@ -185,6 +192,19 @@ export default function AccessControlPage() {
       setAssignMainan(false);
       setRoleMainan("KASIR");
       setPermissionsMainan([...DEFAULT_PERMISSIONS.KASIR]);
+    }
+
+    const plastik = user.assignedBusinesses.find((b) => b.slug === "toko-plastik");
+    if (plastik) {
+      setAssignPlastik(true);
+      setRolePlastik(plastik.role);
+      setPermissionsPlastik(
+        plastik.permissions.length > 0 ? [...plastik.permissions] : [...DEFAULT_PERMISSIONS[plastik.role]]
+      );
+    } else {
+      setAssignPlastik(false);
+      setRolePlastik("KASIR");
+      setPermissionsPlastik([...DEFAULT_PERMISSIONS.KASIR]);
     }
 
     setIsModalOpen(true);
@@ -231,6 +251,11 @@ export default function AccessControlPage() {
     setPermissionsMainan([...DEFAULT_PERMISSIONS[role]]);
   }
 
+  function applyTemplatePlastik(role: BusinessRole) {
+    setRolePlastik(role);
+    setPermissionsPlastik([...DEFAULT_PERMISSIONS[role]]);
+  }
+
   // Toggle single permission for Apotik
   function togglePermissionApotik(perm: Permission) {
     setPermissionsApotik((prev) =>
@@ -245,12 +270,19 @@ export default function AccessControlPage() {
     );
   }
 
+  // Toggle single permission for Plastik
+  function togglePermissionPlastik(perm: Permission) {
+    setPermissionsPlastik((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+    );
+  }
+
   // Save Modal
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!formName || !formEmail) return;
 
-    if (!assignApotik && !assignMainan) {
+    if (!assignApotik && !assignMainan && !assignPlastik) {
       alert("Pegawai harus ditugaskan minimal ke salah satu unit bisnis!");
       return;
     }
@@ -273,6 +305,15 @@ export default function AccessControlPage() {
         type: "RETAIL_TOYS" as const,
         role: roleMainan,
         permissions: permissionsMainan,
+      });
+    }
+    if (assignPlastik) {
+      assigned.push({
+        slug: "toko-plastik",
+        name: "Toko Plastik",
+        type: "RETAIL_PLASTIC" as const,
+        role: rolePlastik,
+        permissions: permissionsPlastik,
       });
     }
 
@@ -302,10 +343,10 @@ export default function AccessControlPage() {
           name: formName,
           email: formEmail,
           password: trimmedPassword || undefined,
-          role: assignApotik ? roleApotik : roleMainan,
+          role: assigned[0]?.role || "KASIR",
           assignedBusinesses: assigned,
           isActive: formActive,
-          businessSlug: assignApotik && assignMainan ? "all" : assignApotik ? "apotik-tamansari" : "toko-mainan-pasar-lelea",
+          businessSlug: assigned.length > 1 ? "all" : assigned[0]?.slug || "apotik-tamansari",
           action: editingUserId ? "UPDATE" : "CREATE",
           oldData,
         }),
@@ -490,6 +531,7 @@ export default function AccessControlPage() {
                 <option value="ALL">Semua Unit Bisnis</option>
                 <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
                 <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                <option value="toko-plastik">📦 Toko Plastik</option>
               </select>
 
               {/* Role */}
@@ -598,11 +640,15 @@ export default function AccessControlPage() {
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold mr-2 mb-1 ${
                                 b.type === "PHARMACY"
                                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                  : b.type === "RETAIL_PLASTIC"
+                                  ? "bg-indigo-50 text-indigo-800 border border-indigo-200"
                                   : "bg-amber-50 text-amber-800 border border-amber-200"
                               }`}
                             >
                               {b.type === "PHARMACY" ? (
                                 <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              ) : b.type === "RETAIL_PLASTIC" ? (
+                                <Store className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               ) : (
                                 <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               )}
@@ -1065,6 +1111,131 @@ export default function AccessControlPage() {
                                   checked={isChecked}
                                   onChange={() => togglePermissionMainan(perm.key)}
                                   className="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500 mt-0.5"
+                                />
+                                <div>
+                                  <span className="font-semibold text-slate-800 block">
+                                    {perm.label}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 block leading-tight">
+                                    {perm.description}
+                                  </span>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Toko Plastik Card */}
+                  <div
+                    className={`p-4 rounded-2xl border transition-all ${
+                      assignPlastik
+                        ? "bg-indigo-50/50 border-indigo-300 ring-2 ring-indigo-500/10"
+                        : "bg-slate-50 border-slate-200 opacity-60"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          id="assignPlastikCheck"
+                          checked={assignPlastik}
+                          onChange={(e) => setAssignPlastik(e.target.checked)}
+                          className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                        />
+                        <label
+                          htmlFor="assignPlastikCheck"
+                          className="flex items-center gap-2 font-bold text-slate-900 text-sm cursor-pointer"
+                        >
+                          <Store className="w-4 h-4 text-indigo-600" />
+                          Toko Plastik (Retail & Grosir Plastik)
+                        </label>
+                      </div>
+
+                      {assignPlastik && (
+                        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">
+                          <span className="text-[10px] text-slate-400 font-bold px-1.5 uppercase">Role:</span>
+                          <button
+                            type="button"
+                            onClick={() => applyTemplatePlastik("KASIR")}
+                            className={`px-2.5 py-1 text-xs rounded-lg font-bold transition ${
+                              rolePlastik === "KASIR"
+                                ? "bg-indigo-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            Kasir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyTemplatePlastik("MANAGER")}
+                            className={`px-2.5 py-1 text-xs rounded-lg font-bold transition ${
+                              rolePlastik === "MANAGER"
+                                ? "bg-purple-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            Manager
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyTemplatePlastik("OWNER")}
+                            className={`px-2.5 py-1 text-xs rounded-lg font-bold transition ${
+                              rolePlastik === "OWNER"
+                                ? "bg-slate-900 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            Owner
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {assignPlastik && (
+                      <div className="mt-3 pt-3 border-t border-indigo-200/60">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold text-slate-700">
+                            Izin Khusus di Toko Plastik ({permissionsPlastik.length} dipilih):
+                          </span>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPermissionsPlastik(ALL_PERMISSIONS.map((p) => p.key))}
+                              className="text-[10px] text-indigo-800 font-bold hover:underline"
+                            >
+                              Centang Semua
+                            </button>
+                            <span className="text-[10px] text-slate-300">•</span>
+                            <button
+                              type="button"
+                              onClick={() => setPermissionsPlastik([])}
+                              className="text-[10px] text-slate-500 hover:underline"
+                            >
+                              Kosongkan
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
+                          {ALL_PERMISSIONS.map((perm) => {
+                            const isChecked = permissionsPlastik.includes(perm.key);
+                            return (
+                              <label
+                                key={perm.key}
+                                className={`flex items-start gap-2 p-2 rounded-xl border text-xs cursor-pointer transition ${
+                                  isChecked
+                                    ? "bg-white border-indigo-300 shadow-xs"
+                                    : "bg-slate-50/50 border-slate-200 text-slate-500"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => togglePermissionPlastik(perm.key)}
+                                  className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 mt-0.5"
                                 />
                                 <div>
                                   <span className="font-semibold text-slate-800 block">

@@ -188,9 +188,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const salePrefix =
+      business.type === "PHARMACY" ? "TS" : business.type === "RETAIL_PLASTIC" ? "PL" : "ML";
     const saleNumber =
       body.saleNumber ||
-      `SL-${business.type === "PHARMACY" ? "TS" : "ML"}-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
+      `SL-${salePrefix}-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
 
     const paymentMethodEnum = mapSalePaymentMethod(body.paymentMethod);
     const isCredit = paymentMethodEnum === SalePaymentMethod.CREDIT;

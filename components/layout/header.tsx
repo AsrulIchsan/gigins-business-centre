@@ -59,6 +59,7 @@ export function Header() {
   };
 
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
 
   const handleSwitch = (slug: string) => {
     switchBusiness(slug);
@@ -97,7 +98,7 @@ export function Header() {
           >
             <div
               className={`p-1.5 rounded-lg text-white ${
-                isPharmacy ? "bg-emerald-600" : "bg-amber-600"
+                isPharmacy ? "bg-emerald-600" : isPlastic ? "bg-indigo-600" : "bg-amber-600"
               }`}
             >
               {isPharmacy ? <Pill className="h-5 w-5" /> : <Store className="h-5 w-5" />}
@@ -108,7 +109,7 @@ export function Header() {
               </span>
               <span
                 className={`text-[9px] font-semibold ${
-                  isPharmacy ? "text-emerald-600" : "text-amber-600"
+                  isPharmacy ? "text-emerald-600" : isPlastic ? "text-indigo-600" : "text-amber-600"
                 }`}
               >
                 {activeBusiness.typeLabel}
@@ -125,12 +126,14 @@ export function Header() {
             className={`flex items-center space-x-3 px-3 py-1.5 rounded-xl border transition-all text-left group ${
               isPharmacy
                 ? "bg-emerald-50/70 border-emerald-200 hover:bg-emerald-100/70 hover:border-emerald-300"
+                : isPlastic
+                ? "bg-indigo-50/70 border-indigo-200 hover:bg-indigo-100/70 hover:border-indigo-300"
                 : "bg-amber-50/70 border-amber-200 hover:bg-amber-100/70 hover:border-amber-300"
             }`}
           >
             <div
               className={`w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-xs ${
-                isPharmacy ? "bg-emerald-600" : "bg-amber-600"
+                isPharmacy ? "bg-emerald-600" : isPlastic ? "bg-indigo-600" : "bg-amber-600"
               }`}
             >
               {isPharmacy ? <Pill className="h-4 w-4" /> : <Store className="h-4 w-4" />}
@@ -144,6 +147,8 @@ export function Header() {
                   className={`text-[9px] px-1 py-0 rounded font-semibold uppercase ${
                     isPharmacy
                       ? "bg-emerald-200 text-emerald-800"
+                      : isPlastic
+                      ? "bg-indigo-200 text-indigo-800"
                       : "bg-amber-200 text-amber-800"
                   }`}
                 >
@@ -169,7 +174,7 @@ export function Header() {
                     Pilih Unit Bisnis
                   </span>
                   <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
-                    2 Unit Aktif
+                    {availableBusinesses.length} Unit Aktif
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
@@ -181,6 +186,7 @@ export function Header() {
                 {availableBusinesses.map((biz) => {
                   const isCurrent = activeBusiness.id === biz.id;
                   const isBizPharm = biz.type === "PHARMACY";
+                  const isBizPlastic = biz.type === "RETAIL_PLASTIC";
                   return (
                     <button
                       key={biz.id}
@@ -189,6 +195,8 @@ export function Header() {
                         isCurrent
                           ? isBizPharm
                             ? "bg-emerald-50/80 border-emerald-300 text-emerald-950 shadow-xs"
+                            : isBizPlastic
+                            ? "bg-indigo-50/80 border-indigo-300 text-indigo-950 shadow-xs"
                             : "bg-amber-50/80 border-amber-300 text-amber-950 shadow-xs"
                           : "border-transparent hover:bg-slate-50 text-slate-700"
                       }`}
@@ -196,7 +204,7 @@ export function Header() {
                       <div className="flex items-start space-x-2.5">
                         <div
                           className={`mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs ${
-                            isBizPharm ? "bg-emerald-600" : "bg-amber-600"
+                            isBizPharm ? "bg-emerald-600" : isBizPlastic ? "bg-indigo-600" : "bg-amber-600"
                           }`}
                         >
                           {isBizPharm ? <Pill className="h-3.5 w-3.5" /> : <Store className="h-3.5 w-3.5" />}
@@ -208,6 +216,8 @@ export function Header() {
                               className={`text-[9px] px-1 py-0.2 rounded font-medium ${
                                 isBizPharm
                                   ? "bg-emerald-100 text-emerald-800"
+                                  : isBizPlastic
+                                  ? "bg-indigo-100 text-indigo-800"
                                   : "bg-amber-100 text-amber-800"
                               }`}
                             >
@@ -230,7 +240,7 @@ export function Header() {
                       {isCurrent && (
                         <div
                           className={`p-1 rounded-full text-white shrink-0 mt-1 ${
-                            isBizPharm ? "bg-emerald-600" : "bg-amber-600"
+                            isBizPharm ? "bg-emerald-600" : isBizPlastic ? "bg-indigo-600" : "bg-amber-600"
                           }`}
                         >
                           <Check className="h-3 w-3" />
@@ -260,6 +270,8 @@ export function Header() {
             placeholder={
               isPharmacy
                 ? "Cari obat, resep, atau barcode (F2)..."
+                : isPlastic
+                ? "Cari produk plastik, kemasan, atau barcode (F2)..."
                 : "Cari mainan, kode rak, atau barcode (F2)..."
             }
             className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-4 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-600 focus:bg-white transition-all"

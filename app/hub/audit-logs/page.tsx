@@ -384,6 +384,7 @@ export default function AuditLogsPage() {
                     <option value="ALL">Semua Unit Bisnis</option>
                     <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
                     <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                    <option value="toko-plastik">📦 Toko Plastik</option>
                     <option value="all">🏢 Portal Utama</option>
                   </select>
 
@@ -467,6 +468,8 @@ export default function AuditLogsPage() {
                                 <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                               ) : log.businessSlug === "toko-mainan-pasar-lelea" ? (
                                 <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              ) : log.businessSlug === "toko-plastik" ? (
+                                <Store className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               ) : (
                                 <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               )}
@@ -553,6 +556,7 @@ export default function AuditLogsPage() {
                     <option value="ALL">Semua Unit Bisnis</option>
                     <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
                     <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                    <option value="toko-plastik">📦 Toko Plastik</option>
                   </select>
 
                   {/* Filter Pegawai Dinamis */}
@@ -671,6 +675,8 @@ export default function AuditLogsPage() {
                                   <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                 ) : act.businessSlug === "toko-mainan-pasar-lelea" ? (
                                   <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                ) : act.businessSlug === "toko-plastik" ? (
+                                  <Store className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                                 ) : (
                                   <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                                 )}

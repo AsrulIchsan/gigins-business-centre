@@ -12,7 +12,7 @@ import type { UserRole, BusinessType } from "@prisma/client";
 export interface UserBusinessAssignment {
   slug: string;
   name: string;
-  type: "PHARMACY" | "RETAIL_TOYS";
+  type: "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC";
   role: BusinessRole;
   permissions: Permission[];
 }
@@ -68,7 +68,7 @@ export function mapDbUserToBusinessAccesses(dbUser: any): BusinessAccess[] {
       businessId: acc.businessId,
       businessSlug: acc.business?.slug || "apotik-tamansari",
       businessName: acc.business?.name || "Apotik Tamansari",
-      businessType: (acc.business?.type || "PHARMACY") as "PHARMACY" | "RETAIL_TOYS",
+      businessType: (acc.business?.type || "PHARMACY") as "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC",
       role,
       permissions: mapPermissions(acc.permissions, role),
     };
@@ -89,7 +89,7 @@ export function mapDbUserToSafeRecord(dbUser: any): SafeUserRecord {
       return {
         slug: acc.business?.slug || "apotik-tamansari",
         name: acc.business?.name || "Apotik Tamansari",
-        type: (acc.business?.type || "PHARMACY") as "PHARMACY" | "RETAIL_TOYS",
+        type: (acc.business?.type || "PHARMACY") as "PHARMACY" | "RETAIL_TOYS" | "RETAIL_PLASTIC",
         role,
         permissions: mapPermissions(acc.permissions, role),
       };

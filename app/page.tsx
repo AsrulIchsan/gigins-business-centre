@@ -42,6 +42,7 @@ export default function DashboardPage() {
   const bHref = (path: string) =>
     pathname?.startsWith("/b/") ? `/b/${activeBusiness.slug}${path}` : path;
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
 
   // Calculate expired alert items for Pharmacy
   const expiredAlerts = INITIAL_PRODUCTS.flatMap((p) =>
@@ -74,6 +75,8 @@ export default function DashboardPage() {
         className={`rounded-2xl p-6 text-white shadow-lg transition-all duration-300 ${
           isPharmacy
             ? "bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800"
+            : isPlastic
+            ? "bg-gradient-to-r from-indigo-800 via-indigo-700 to-blue-800"
             : "bg-gradient-to-r from-amber-700 via-orange-600 to-amber-900"
         }`}
       >
@@ -83,17 +86,21 @@ export default function DashboardPage() {
               className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs mb-2 border ${
                 isPharmacy
                   ? "bg-emerald-900/60 border-emerald-400/30 text-emerald-200"
+                  : isPlastic
+                  ? "bg-indigo-900/60 border-indigo-400/30 text-indigo-200"
                   : "bg-amber-900/60 border-amber-300/30 text-amber-100"
               }`}
             >
               <span
                 className={`w-2 h-2 rounded-full animate-ping ${
-                  isPharmacy ? "bg-emerald-400" : "bg-amber-300"
+                  isPharmacy ? "bg-emerald-400" : isPlastic ? "bg-indigo-300" : "bg-amber-300"
                 }`}
               />
               <span className="font-semibold tracking-wide">
                 {isPharmacy
                   ? `Shift Aktif: ${ACTIVE_SHIFT.shiftNumber} (${activeCashierName})`
+                  : isPlastic
+                  ? `Shift Aktif: SHIFT-PLK-01 (${activeCashierName})`
                   : `Shift Aktif: SHIFT-TOY-01 (${activeCashierName})`}
               </span>
               <span className="hidden sm:inline-block opacity-75">|</span>
@@ -245,7 +252,7 @@ export default function DashboardPage() {
       {/* Main Feature Action Tiles */}
       <div>
         <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">
-          {isPharmacy ? "Akses Cepat Modul Apotek" : "Akses Cepat Modul Toko Mainan"}
+          {isPharmacy ? "Akses Cepat Modul Apotek" : isPlastic ? "Akses Cepat Modul Toko Plastik" : "Akses Cepat Modul Toko Mainan"}
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <Link href={bHref("/pos")} className="group">
@@ -371,10 +378,12 @@ export default function DashboardPage() {
               <div>
                 <CardTitle className="text-base flex items-center gap-2 text-amber-700">
                   <Package className="h-4 w-4" />
-                  Status Stok Menipis & Reorder (Toko Mainan)
+                  Status Stok Menipis & Reorder ({isPlastic ? "Toko Plastik" : "Toko Mainan"})
                 </CardTitle>
                 <CardDescription>
-                  Mainan terlaris dengan stok rak kritis yang perlu segera dipesan ulang ke distributor
+                  {isPlastic
+                    ? "Produk plastik & kemasan terlaris yang perlu segera dipesan ulang ke distributor"
+                    : "Mainan terlaris dengan stok rak kritis yang perlu segera dipesan ulang ke distributor"}
                 </CardDescription>
               </div>
               <Link href={bHref("/pembelian/po")}>
@@ -488,10 +497,12 @@ export default function DashboardPage() {
               <div>
                 <CardTitle className="text-base flex items-center gap-2 text-orange-700">
                   <Flame className="h-4 w-4 text-orange-600" />
-                  Mainan Best-Seller & Terlaris Minggu Ini
+                  {isPlastic ? "Produk Plastik Terlaris" : "Mainan Best-Seller & Terlaris Minggu Ini"}
                 </CardTitle>
                 <CardDescription>
-                  Item dengan perputaran stok tercepat di Toko Mainan Pasar Lelea
+                  {isPlastic
+                    ? "Item plastik & kemasan dengan perputaran stok tercepat di Toko Plastik"
+                    : "Item dengan perputaran stok tercepat di Toko Mainan Pasar Lelea"}
                 </CardDescription>
               </div>
               <Link href={bHref("/pos")}>

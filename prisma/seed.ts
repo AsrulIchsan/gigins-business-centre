@@ -106,6 +106,36 @@ async function main() {
     },
   });
 
+  const tokoPlastik = await prisma.business.upsert({
+    where: { slug: "toko-plastik" },
+    update: {
+      name: "Toko Plastik",
+      type: BusinessType.RETAIL_PLASTIC,
+      isActive: true,
+      description: "Unit Bisnis Retail & Grosir Kantong Plastik, Kemasan, Cup & Perlengkapan Usaha",
+    },
+    create: {
+      id: "biz-toko-plastik",
+      name: "Toko Plastik",
+      slug: "toko-plastik",
+      type: BusinessType.RETAIL_PLASTIC,
+      isActive: true,
+      address: "Alamat Toko Plastik",
+      phone: "-",
+      description: "Unit Bisnis Retail & Grosir Kantong Plastik, Kemasan, Cup & Perlengkapan Usaha",
+      enabledModules: [
+        "pos",
+        "inventory",
+        "purchasing",
+        "crm",
+        "accounting",
+        "reports",
+        "barcode_scanning",
+        "wholesale_pricing",
+      ],
+    },
+  });
+
   // 2. Akun Resmi Pengguna (bcrypt cost 12, hanya buat password saat create agar re-seed tidak menimpa password yang sudah diganti!)
   console.log("👥 2. Inisialisasi Akun Pengguna (bcrypt cost 12)...");
   const forceReset = process.env.SEED_FORCE_RESET_PASSWORDS === "true";
@@ -127,6 +157,7 @@ async function main() {
       accesses: [
         { businessId: apotik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
         { businessId: tokoMainan.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+        { businessId: tokoPlastik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
       ],
     },
     {
@@ -138,6 +169,7 @@ async function main() {
       accesses: [
         { businessId: apotik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
         { businessId: tokoMainan.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+        { businessId: tokoPlastik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
       ],
     },
     {
@@ -242,7 +274,7 @@ async function main() {
 
   // 4. Master Units
   console.log("📦 4. Inisialisasi Master Satuan...");
-  const baseUnits = ["Tablet", "Kapsul", "Kaplet", "Pil", "Strip", "Box", "Botol", "Gram", "Ampul", "Tube", "Pot", "Pcs"];
+  const baseUnits = ["Tablet", "Kapsul", "Kaplet", "Pil", "Strip", "Box", "Botol", "Gram", "Ampul", "Tube", "Pot", "Pcs", "Pack", "Bal", "Roll", "Kg", "Dus"];
   for (const u of baseUnits) {
     await prisma.unit.upsert({
       where: { name: u },

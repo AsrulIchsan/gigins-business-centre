@@ -9,7 +9,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
-  Building2, Pill, Gamepad2, TrendingUp, Users, ShoppingCart,
+  Building2, Pill, Gamepad2, Package, TrendingUp, Users, ShoppingCart,
   Clock, AlertCircle, CheckCircle2, XCircle, ArrowRight,
   BarChart3, Shield, LogOut, Settings, Eye, KeyRound, History
 } from "lucide-react";
@@ -38,6 +38,17 @@ const MOCK_BUSINESSES = [
     color: "amber",
     stats: { revenue: 4320000, transactions: 28, lowStock: 0, activeUsers: 2 },
     lastActivity: "1 jam lalu",
+    status: "online",
+  },
+  {
+    id: "biz-toko-plastik",
+    slug: "toko-plastik",
+    name: "Toko Plastik",
+    type: "RETAIL_PLASTIC",
+    icon: Package,
+    color: "indigo",
+    stats: { revenue: 0, transactions: 0, lowStock: 0, activeUsers: 3 },
+    lastActivity: "Unit baru siap pakai",
     status: "online",
   },
 ];
@@ -118,14 +129,15 @@ export default function HubPage() {
         </div>
 
         {/* Business Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           {MOCK_BUSINESSES.map((biz) => {
             const Icon = biz.icon;
             const isEmerald = biz.color === "emerald";
+            const isIndigo = biz.color === "indigo";
             return (
               <div key={biz.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
                 {/* Card Header */}
-                <div className={`px-6 py-4 ${isEmerald ? "bg-gradient-to-r from-emerald-600 to-teal-600" : "bg-gradient-to-r from-amber-500 to-orange-500"}`}>
+                <div className={`px-6 py-4 ${isEmerald ? "bg-gradient-to-r from-emerald-600 to-teal-600" : isIndigo ? "bg-gradient-to-r from-indigo-600 to-blue-600" : "bg-gradient-to-r from-amber-500 to-orange-500"}`}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
@@ -133,7 +145,9 @@ export default function HubPage() {
                       </div>
                       <div>
                         <h3 className="font-bold text-white">{biz.name}</h3>
-                        <p className="text-xs text-white/80">{biz.type === "PHARMACY" ? "🏥 Apotek" : "🧸 Retail Mainan"}</p>
+                        <p className="text-xs text-white/80">
+                          {biz.type === "PHARMACY" ? "🏥 Apotek" : biz.type === "RETAIL_PLASTIC" ? "📦 Retail Plastik" : "🧸 Retail Mainan"}
+                        </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -172,7 +186,7 @@ export default function HubPage() {
                     <Link
                       href={`/b/${biz.slug}/dashboard`}
                       className={`flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg ${
-                        isEmerald ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                        isEmerald ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : isIndigo ? "bg-indigo-50 text-indigo-700 hover:bg-indigo-100" : "bg-amber-50 text-amber-700 hover:bg-amber-100"
                       } transition-colors`}
                     >
                       Buka Dashboard <ArrowRight className="w-3.5 h-3.5" />
@@ -404,6 +418,21 @@ export default function HubPage() {
                 Kasir POS Toko Mainan
               </span>
               <span className="text-[11px] text-gray-500">Unit Toko Mainan Pasar Lelea</span>
+            </div>
+          </Link>
+
+          <Link
+            href="/b/toko-plastik/pos"
+            className="flex items-center gap-3 p-4 bg-white rounded-2xl border border-gray-200 hover:border-indigo-400 hover:shadow-md transition-all group"
+          >
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+              <Package className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-gray-900 block group-hover:text-indigo-600">
+                Kasir POS Toko Plastik
+              </span>
+              <span className="text-[11px] text-gray-500">Unit Toko Plastik</span>
             </div>
           </Link>
         </div>

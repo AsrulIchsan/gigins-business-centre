@@ -124,7 +124,8 @@ export default function AuditLogPage() {
   const params = useParams();
   const slug = (params?.businessSlug as string) || "apotik-tamansari";
   const isPharmacy = slug === "apotik-tamansari";
-  const businessName = isPharmacy ? "Apotik Tamansari" : "Toko Mainan Pasar Lelea";
+  const isPlastic = slug === "toko-plastik";
+  const businessName = isPharmacy ? "Apotik Tamansari" : isPlastic ? "Toko Plastik" : "Toko Mainan Pasar Lelea";
 
   const [activeTab, setActiveTab] = useState<"activity" | "login">("activity");
   const [selectedModule, setSelectedModule] = useState("Semua");
