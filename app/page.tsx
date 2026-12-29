@@ -326,7 +326,9 @@ export default function DashboardPage() {
                 <Sparkles className="h-5 w-5" />
               </div>
               <p className="font-semibold text-xs text-slate-800">Laba Rugi</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Neraca Keuangan</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                {user?.role === "OWNER" ? "Neraca Keuangan" : "Laporan & Kasir"}
+              </p>
             </div>
           </Link>
         </div>

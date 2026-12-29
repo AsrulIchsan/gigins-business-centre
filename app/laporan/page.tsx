@@ -54,6 +54,7 @@ type TabType = "SALES" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_RECON" | "JOURN
 export default function LaporanAkuntansiPage() {
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const canDeleteHistory =
     user?.role === "OWNER" ||
     user?.role === "KASIR" ||
@@ -108,6 +109,12 @@ export default function LaporanAkuntansiPage() {
   useEffect(() => {
     fetchSalesData();
   }, [activeBusiness?.slug]);
+
+  useEffect(() => {
+    if (!isOwner && activeTab === "BALANCE_SHEET") {
+      setActiveTab("SALES");
+    }
+  }, [isOwner, activeTab]);
 
   const handleDeleteSale = async (sale: PosSaleRecord) => {
     if (!canDeleteHistory) return;
@@ -645,12 +652,12 @@ export default function LaporanAkuntansiPage() {
       {/* TABS MENU LAPORAN TERPADU */}
       <div className="flex border-b border-slate-200 bg-white rounded-t-xl px-2 pt-2 gap-1 overflow-x-auto print:hidden">
         {[
-          { id: "SALES", label: "1. Penjualan & Transaksi", icon: Receipt },
-          { id: "PROFIT_LOSS", label: "2. Laba Rugi (SAK EMKM)", icon: TrendingUp },
-          { id: "BALANCE_SHEET", label: "3. Neraca Keuangan", icon: Scale },
-          { id: "CASH_RECON", label: "4. Rekonsiliasi Kas Laci", icon: Banknote },
-          { id: "JOURNAL", label: "5. Jurnal Umum Pembukuan", icon: BookOpenCheck },
-        ].map((tab) => {
+          { id: "SALES", label: "Penjualan & Transaksi", icon: Receipt },
+          { id: "PROFIT_LOSS", label: "Laba Rugi (SAK EMKM)", icon: TrendingUp },
+          ...(isOwner ? [{ id: "BALANCE_SHEET", label: "Neraca Keuangan", icon: Scale }] : []),
+          { id: "CASH_RECON", label: "Rekonsiliasi Kas Laci", icon: Banknote },
+          { id: "JOURNAL", label: "Jurnal Umum Pembukuan", icon: BookOpenCheck },
+        ].map((tab, idx) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
@@ -667,7 +674,7 @@ export default function LaporanAkuntansiPage() {
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{tab.label}</span>
+              <span>{`${idx + 1}. ${tab.label}`}</span>
             </button>
           );
         })}
@@ -965,8 +972,8 @@ export default function LaporanAkuntansiPage() {
         </Card>
       )}
 
-      {/* TAB CONTENT 3: NERACA KEUANGAN (BALANCE SHEET) */}
-      {activeTab === "BALANCE_SHEET" && (
+      {/* TAB CONTENT 3: NERACA KEUANGAN (BALANCE SHEET) - OWNER ONLY */}
+      {activeTab === "BALANCE_SHEET" && isOwner && (
         <Card className="border-slate-200 bg-white shadow-xs rounded-t-none">
           <CardHeader className="py-3 px-4 bg-slate-50 border-b">
             <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
