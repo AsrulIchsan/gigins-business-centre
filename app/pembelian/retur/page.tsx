@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   RotateCcw,
   Truck,
@@ -10,7 +10,8 @@ import {
   Save,
   CheckCircle2,
 } from "lucide-react";
-import { INITIAL_PRODUCTS } from "@/lib/mock-data";
+import { MockProduct } from "@/lib/mock-data";
+import { useBusinessStore } from "@/lib/business-store";
 import { useMasterDataStore } from "@/lib/master-data-store";
 import { formatRupiah } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -29,27 +30,40 @@ import {
 } from "@/components/ui/dialog";
 
 export default function ReturPembelianPage() {
-  const [returnList, setReturnList] = useState([
-    {
-      id: "RET-PUR-202611-01",
-      supplierName: "PT Kimia Farma Trading & Distribution",
-      date: "2026-11-13",
-      productName: "Antasida Doen Tablet Kunyah",
-      batchNumber: "ATD-2024-K1",
-      qty: 10,
-      unit: "Tablet",
-      totalAmount: 3000,
-      reason: "Kemasan blister sobek saat kurir tiba",
-      status: "POSTED",
-    },
-  ]);
+  const [returnList, setReturnList] = useState<Array<{
+    id: string;
+    supplierName: string;
+    date: string;
+    productName: string;
+    batchNumber: string;
+    qty: number;
+    unit: string;
+    totalAmount: number;
+    reason: string;
+    status: string;
+  }>>([]);
 
   const { suppliers, addSupplier } = useMasterDataStore();
+  const { activeBusiness } = useBusinessStore();
+  const [productList, setProductList] = useState<MockProduct[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id || "");
-  const [selectedProductId, setSelectedProductId] = useState(INITIAL_PRODUCTS[3].id);
-  const [returnQty, setReturnQty] = useState(5);
-  const [reason, setReason] = useState("Kedaluwarsa dekat / kemasan rusak");
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [returnQty, setReturnQty] = useState(1);
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}&limit=200`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.products)) {
+          setProductList(d.products);
+          if (d.products[0]?.id) setSelectedProductId(d.products[0].id);
+        }
+      })
+      .catch(() => setProductList([]));
+  }, [activeBusiness?.slug]);
 
   // Modal Tambah Supplier Langsung
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
@@ -73,10 +87,14 @@ export default function ReturPembelianPage() {
     setIsAddSupplierModalOpen(false);
   };
 
-  const product = INITIAL_PRODUCTS.find((p) => p.id === selectedProductId) || INITIAL_PRODUCTS[0];
-  const batch = product.batches[0];
+  const product = productList.find((p) => p.id === selectedProductId) || productList[0];
+  const batch = product?.batches?.[0];
 
   const handleCreateReturn = () => {
+    if (!product) {
+      alert("Belum ada produk yang dipilih.");
+      return;
+    }
     const supplier = suppliers.find((s) => s.id === supplierId);
     const newRet = {
       id: `RET-PUR-${Date.now().toString().slice(-4)}`,
@@ -230,7 +248,7 @@ export default function ReturPembelianPage() {
                 emptyText="Obat tidak ditemukan"
                 value={selectedProductId}
                 onChange={(val) => setSelectedProductId(val)}
-                options={INITIAL_PRODUCTS.map((p) => ({
+                options={productList.map((p) => ({
                   value: p.id,
                   label: p.name,
                   badge: `${p.totalStock} ${p.baseUnit}`,
@@ -248,7 +266,7 @@ export default function ReturPembelianPage() {
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1">
-                Jumlah Qty Retur ({product.baseUnit}):
+                Jumlah Qty Retur ({product?.baseUnit || "Pcs"}):
               </label>
               <Input
                 type="number"

@@ -28,21 +28,7 @@ export interface MockSupplierItem {
   isConsignment: boolean;
 }
 
-const DEFAULT_CATEGORIES = [
-  "Analgesik & Antipiretik",
-  "Antibiotik",
-  "Antihistamin & Alergi",
-  "Gastrointestinal & Lambung",
-  "Kardiovaskular & Hipertensi",
-  "Vitamin & Suplemen",
-  "Alat Kesehatan & Medis",
-  "Herbal & Suplemen",
-  "Bahan Baku Racikan",
-  "Mainan Edukasi",
-  "Mainan Remote Control",
-  "Boneka & Action Figure",
-  "Aksesoris & Lainnya",
-];
+const DEFAULT_CATEGORIES: string[] = [];
 
 interface MasterDataState {
   customers: MockCustomer[];
@@ -377,6 +363,14 @@ export const useMasterDataStore = create<MasterDataState>()(
     }),
     {
       name: "gigins-master-data-storage",
+      version: 2,
+      // Reset legacy cached dummy customers/doctors/suppliers/categories in existing browsers
+      migrate: () => ({
+        customers: [],
+        doctors: [],
+        suppliers: [],
+        categories: [],
+      }),
       // Exclude products from localStorage so 2,200+ DB items never hit browser ~5MB quota
       // or serve stale mock catalogs; pages hydrate products fresh from /api/products.
       partialize: (state) => ({

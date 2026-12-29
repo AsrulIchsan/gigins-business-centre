@@ -22,24 +22,7 @@ import { InventoryNavTabs } from "@/components/inventory/inventory-nav-tabs";
 export default function KonsinyasiPage() {
   const consignmentProducts = INITIAL_PRODUCTS.filter((p) => p.isConsignment);
 
-  // Sample Consignment Settlement Data
-  const [settlements, setSettlements] = useState([
-    {
-      id: "SET-202611-01",
-      supplierName: "CV Alami Sejahtera (Herbal Titipan)",
-      period: "01 Nov 2026 - 14 Nov 2026",
-      productName: "Madu Herbal TJ Murni 150g (Konsinyasi)",
-      qtyReceived: 30,
-      qtySold: 6,
-      qtyRemaining: 24,
-      sellPrice: 25000,
-      totalSales: 150000,
-      buyPrice: 20000, // Price to pay supplier
-      supplierPayable: 120000,
-      pharmacyCommission: 30000, // Apotik commission (20%)
-      status: "DRAFT", // DRAFT, SENT, PAID
-    },
-  ]);
+  const [settlements, setSettlements] = useState<any[]>([]);
 
   const handlePaySettlement = (id: string) => {
     setSettlements(
@@ -81,11 +64,11 @@ export default function KonsinyasiPage() {
           <CardHeader className="pb-2">
             <CardDescription className="text-purple-700">Total Penjualan Konsinyasi</CardDescription>
             <CardTitle className="text-xl font-bold text-purple-900">
-              {formatRupiah(150000)}
+              {formatRupiah(0)}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <span className="text-[11px] text-purple-700">6 Item Terjual Periode Ini</span>
+            <span className="text-[11px] text-purple-700">0 Item Terjual Periode Ini</span>
           </CardContent>
         </Card>
 
@@ -93,11 +76,11 @@ export default function KonsinyasiPage() {
           <CardHeader className="pb-2">
             <CardDescription className="text-emerald-700">Pendapatan Komisi Apotek</CardDescription>
             <CardTitle className="text-xl font-bold text-emerald-800">
-              {formatRupiah(30000)}
+              {formatRupiah(0)}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <span className="text-[11px] text-emerald-700">Bagi Hasil Apotek (20% Margin)</span>
+            <span className="text-[11px] text-emerald-700">Bagi Hasil Apotek</span>
           </CardContent>
         </Card>
 
@@ -105,7 +88,7 @@ export default function KonsinyasiPage() {
           <CardHeader className="pb-2">
             <CardDescription className="text-slate-500">Hutang ke Supplier Titipan</CardDescription>
             <CardTitle className="text-xl font-bold text-slate-800">
-              {formatRupiah(120000)}
+              {formatRupiah(0)}
             </CardTitle>
           </CardHeader>
           <CardContent>

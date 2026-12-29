@@ -11,7 +11,6 @@ import { z } from "zod";
 import { OnlineChannel, OnlineOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
-import { STORE_PRODUCTS } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -426,11 +425,6 @@ export async function POST(request: NextRequest) {
         matchedProductId = dbProd.id;
         if (dbProd.productUnits[0] && Number(dbProd.productUnits[0].sellPrice) > 0 && unitPrice <= 0) {
           unitPrice = Number(dbProd.productUnits[0].sellPrice);
-        }
-      } else {
-        const storeProd = STORE_PRODUCTS.find((sp) => sp.name.toLowerCase() === pName.toLowerCase());
-        if (storeProd) {
-          unitPrice = storeProd.price;
         }
       }
 

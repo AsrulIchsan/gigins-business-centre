@@ -66,11 +66,11 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
       "bpom_expiry",
     ],
     stats: {
-      todaySales: 4850000,
-      txCount: 38,
-      totalStockValue: 182400000,
-      stockAlerts: 4,
-      lowStockCount: 3,
+      todaySales: 0,
+      txCount: 0,
+      totalStockValue: 0,
+      stockAlerts: 0,
+      lowStockCount: 0,
     },
   },
   {
@@ -103,11 +103,11 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
       "wholesale_pricing",
     ],
     stats: {
-      todaySales: 3620000,
-      txCount: 27,
-      totalStockValue: 95400000,
-      stockAlerts: 1,
-      lowStockCount: 2,
+      todaySales: 0,
+      txCount: 0,
+      totalStockValue: 0,
+      stockAlerts: 0,
+      lowStockCount: 0,
     },
   },
   {
@@ -180,6 +180,16 @@ export const useBusinessStore = create<BusinessStoreState>()(
     }),
     {
       name: "gigins_business_centre_session",
+      version: 2,
+      migrate: (persistedState: any) => {
+        const slug = persistedState?.activeBusiness?.slug;
+        const fresh = BUSINESS_UNITS.find((b) => b.slug === slug) || BUSINESS_UNITS[0];
+        return {
+          platformName: "Gigin's Business Centre",
+          activeBusiness: fresh,
+          availableBusinesses: BUSINESS_UNITS,
+        };
+      },
     }
   )
 );

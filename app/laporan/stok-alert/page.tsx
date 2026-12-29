@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBusinessStore } from "@/lib/business-store";
@@ -15,7 +15,7 @@ import {
   Calendar,
   AlertTriangle,
 } from "lucide-react";
-import { INITIAL_PRODUCTS } from "@/lib/mock-data";
+import { MockProduct } from "@/lib/mock-data";
 import { formatRupiah, formatDateIndo, getDaysUntilExpiration, getExpirationBadge } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,10 +34,21 @@ export default function StokAlertPage() {
 
   const [activeTab, setActiveTab] = useState<"EXPIRED" | "LOW_STOCK" | "FAST_MOVING">("EXPIRED");
   const [expiredFilter, setExpiredFilter] = useState<number>(90); // 30, 90, 180
+  const [products, setProducts] = useState<MockProduct[]>([]);
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.products)) setProducts(d.products);
+      })
+      .catch(() => setProducts([]));
+  }, [activeBusiness?.slug]);
 
   // 1. All batches with days to expiry
-  const allBatches = INITIAL_PRODUCTS.flatMap((p) =>
-    p.batches.map((b) => {
+  const allBatches = products.flatMap((p) =>
+    (p.batches || []).map((b) => {
       const days = getDaysUntilExpiration(b.expiredDate);
       const badgeInfo = getExpirationBadge(b.expiredDate);
       return {
@@ -54,15 +65,15 @@ export default function StokAlertPage() {
     .sort((a, b) => a.days - b.days);
 
   // 2. Low stock items (totalStock <= minStock)
-  const lowStockProducts = INITIAL_PRODUCTS.filter((p) => p.totalStock <= p.minStock);
+  const lowStockProducts = products.filter((p) => p.totalStock <= p.minStock);
 
-  // 3. Fast Moving items mock
-  const fastMovingProducts = [
-    { product: INITIAL_PRODUCTS[0], monthlySales: 1240, avgDaily: 41, stockCoverageDays: 10 },
-    { product: INITIAL_PRODUCTS[1], monthlySales: 890, avgDaily: 30, stockCoverageDays: 10 },
-    { product: INITIAL_PRODUCTS[3], monthlySales: 750, avgDaily: 25, stockCoverageDays: 11 },
-    { product: INITIAL_PRODUCTS[2], monthlySales: 620, avgDaily: 21, stockCoverageDays: 9 },
-  ];
+  // 3. Fast Moving items (populated once sales history exists)
+  const fastMovingProducts: Array<{
+    product: MockProduct;
+    monthlySales: number;
+    avgDaily: number;
+    stockCoverageDays: number;
+  }> = [];
 
   return (
     <div className="space-y-6">

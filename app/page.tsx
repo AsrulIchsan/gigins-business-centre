@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -38,34 +38,65 @@ export default function DashboardPage() {
   const pathname = usePathname();
   const { activeBusiness, platformName } = useBusinessStore();
   const { user } = useAuth();
-  const activeCashierName = user?.name || ACTIVE_SHIFT.cashierName;
+  const activeCashierName = user?.name || "-";
   const bHref = (path: string) =>
     pathname?.startsWith("/b/") ? `/b/${activeBusiness.slug}${path}` : path;
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
 
-  // Calculate expired alert items for Pharmacy
-  const expiredAlerts = INITIAL_PRODUCTS.flatMap((p) =>
-    p.batches.map((b) => ({
-      productName: p.name,
-      batchNumber: b.batchNumber,
-      expiredDate: b.expiredDate,
-      quantity: b.quantity,
-      unit: p.baseUnit,
-      ...getExpirationBadge(b.expiredDate),
-    }))
-  ).filter((item) => item.urgency === "EXPIRED" || item.urgency === "CRITICAL" || item.urgency === "WARNING");
+  const [liveStats, setLiveStats] = useState({
+    todaySales: 0,
+    txCount: 0,
+    totalStockValue: 0,
+    lowStockCount: 0,
+    productCount: 0,
+  });
+  const [onlineOrders, setOnlineOrders] = useState<Array<any>>([]);
 
-  // Calculate low stock items
-  const lowStockItems = INITIAL_PRODUCTS.filter((p) => p.totalStock <= p.minStock);
+  useEffect(() => {
+    const slug = activeBusiness.slug;
+    fetch(`/api/hub/summary?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const s = d?.businesses?.[0];
+        if (s) {
+          setLiveStats({
+            todaySales: s.todayRevenue || 0,
+            txCount: s.todayTransactions || 0,
+            totalStockValue: s.totalStockValue || 0,
+            lowStockCount: s.lowStockCount || 0,
+            productCount: s.productCount || 0,
+          });
+        }
+      })
+      .catch(() => {});
 
-  // Toy Store specific mock items
-  const toyBestSellers = [
-    { name: "Mobil Remote Control Monster Rock Crawler 4WD", category: "Mobil Remot & RC", sold: 18, price: 175000, stock: 4 },
-    { name: "Balok Susun Edukasi Kayu 100 Pcs (Montessori)", category: "Mainan Edukasi", sold: 14, price: 95000, stock: 12 },
-    { name: "Boneka Beruang Teddy Bear Jumbo 80cm", category: "Boneka & Plush", sold: 9, price: 135000, stock: 6 },
-    { name: "Lego Brick Creative Box 500 Pcs", category: "Board Game & Puzzle", sold: 8, price: 120000, stock: 2 },
-  ];
+    if (isPharmacy) {
+      fetch(`/api/online-orders?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.success && Array.isArray(d.orders)) {
+            setOnlineOrders(d.orders.slice(0, 5));
+          } else {
+            setOnlineOrders([]);
+          }
+        })
+        .catch(() => setOnlineOrders([]));
+    } else {
+      setOnlineOrders([]);
+    }
+  }, [activeBusiness.slug, isPharmacy]);
+
+  const expiredAlerts: Array<{
+    productName: string;
+    batchNumber: string;
+    expiredDate: string;
+    quantity: number;
+    unit: string;
+    label: string;
+    badgeColor: string;
+  }> = [];
+  const lowStockItems: Array<any> = [];
 
   return (
     <>
@@ -97,11 +128,7 @@ export default function DashboardPage() {
                 }`}
               />
               <span className="font-semibold tracking-wide">
-                {isPharmacy
-                  ? `Shift Aktif: ${ACTIVE_SHIFT.shiftNumber} (${activeCashierName})`
-                  : isPlastic
-                  ? `Shift Aktif: SHIFT-PLK-01 (${activeCashierName})`
-                  : `Shift Aktif: SHIFT-TOY-01 (${activeCashierName})`}
+                {`Pengguna: ${activeCashierName}`}
               </span>
               <span className="hidden sm:inline-block opacity-75">|</span>
               <span className="hidden sm:inline-block font-mono text-[11px] opacity-90">
@@ -168,36 +195,30 @@ export default function DashboardPage() {
               <Receipt className={isPharmacy ? "h-4 w-4 text-emerald-600" : "h-4 w-4 text-amber-600"} />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold text-slate-800">
-              {formatRupiah(activeBusiness.stats.todaySales)}
+              {formatRupiah(liveStats.todaySales)}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex justify-between items-center text-[11px] text-slate-600">
-              <span>{activeBusiness.stats.txCount} Transaksi Selesai</span>
-              <span className={`font-semibold flex items-center ${isPharmacy ? "text-emerald-600" : "text-amber-600"}`}>
-                +14.8% <ArrowUpRight className="h-3 w-3" />
-              </span>
+              <span>{liveStats.txCount} Transaksi Selesai</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Card 2: Estimasi Laba Kotor */}
+        {/* Card 2: Total Produk Aktif */}
         <Card className={isPharmacy ? "border-teal-100 bg-white" : "border-orange-100 bg-white"}>
           <CardHeader className="pb-2">
             <CardDescription className="flex justify-between items-center text-slate-500">
-              <span>Estimasi Margin Laba</span>
+              <span>Total Produk Aktif</span>
               <TrendingUp className={isPharmacy ? "h-4 w-4 text-teal-600" : "h-4 w-4 text-orange-600"} />
             </CardDescription>
             <CardTitle className={`text-xl sm:text-2xl font-bold ${isPharmacy ? "text-teal-700" : "text-orange-700"}`}>
-              {formatRupiah(isPharmacy ? 1420000 : 1150000)}
+              {liveStats.productCount.toLocaleString("id-ID")} SKU
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex justify-between items-center text-[11px] text-slate-600">
-              <span>{isPharmacy ? "Rata-rata Margin HPP" : "Margin Ritel & Partai"}</span>
-              <Badge variant={isPharmacy ? "cyan" : "default"} className="text-[10px]">
-                {isPharmacy ? "29.3%" : "31.8%"}
-              </Badge>
+              <span>Katalog database aktif</span>
             </div>
           </CardContent>
         </Card>
@@ -206,11 +227,11 @@ export default function DashboardPage() {
         <Card className={isPharmacy ? "border-rose-100 bg-rose-50/30" : "border-amber-100 bg-amber-50/30"}>
           <CardHeader className="pb-2">
             <CardDescription className={`flex justify-between items-center ${isPharmacy ? "text-rose-700" : "text-amber-700"}`}>
-              <span>{isPharmacy ? "Peringatan Kedaluwarsa" : "Stok Menipis di Rak"}</span>
+              <span>Stok Perlu Perhatian</span>
               <AlertTriangle className={`h-4 w-4 ${isPharmacy ? "text-rose-600" : "text-amber-600"}`} />
             </CardDescription>
             <CardTitle className={`text-xl sm:text-2xl font-bold ${isPharmacy ? "text-rose-700" : "text-amber-700"}`}>
-              {isPharmacy ? `${expiredAlerts.length} Batch` : `${activeBusiness.stats.stockAlerts} Produk`}
+              {liveStats.lowStockCount.toLocaleString("id-ID")} Produk
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -234,7 +255,7 @@ export default function DashboardPage() {
               <Boxes className="h-4 w-4 text-indigo-600" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold text-indigo-700">
-              {formatRupiah(activeBusiness.stats.totalStockValue)}
+              {formatRupiah(liveStats.totalStockValue)}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -347,29 +368,35 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2.5">
-                {expiredAlerts.map((alert, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl border flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors"
-                  >
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-xs text-slate-800">{alert.productName}</p>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                        <span className="font-mono bg-slate-200 px-1.5 py-0.2 rounded text-[10px]">
-                          Batch: {alert.batchNumber}
-                        </span>
-                        <span>
-                          Stok: <b>{alert.quantity} {alert.unit}</b>
-                        </span>
+              {expiredAlerts.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  Belum ada peringatan batch kedaluwarsa.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {expiredAlerts.map((alert, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-xl border flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800">{alert.productName}</p>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                          <span className="font-mono bg-slate-200 px-1.5 py-0.2 rounded text-[10px]">
+                            Batch: {alert.batchNumber}
+                          </span>
+                          <span>
+                            Stok: <b>{alert.quantity} {alert.unit}</b>
+                          </span>
+                        </div>
                       </div>
+                      <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${alert.badgeColor}`}>
+                        {alert.label}
+                      </span>
                     </div>
-                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${alert.badgeColor}`}>
-                      {alert.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : (
@@ -393,34 +420,9 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2.5">
-                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold text-xs text-slate-800">
-                      Lego Brick Creative Box 500 Pcs
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Sisa: <b className="text-rose-600">2 Box</b> (Min: 5 Box) &bull; Supplier: Distributor Mainan Jaya
-                    </p>
-                  </div>
-                  <Badge variant="destructive" className="text-[10px]">
-                    Kritis (Reorder)
-                  </Badge>
-                </div>
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold text-xs text-slate-800">
-                      Mobil Remote Control Rock Crawler 4WD
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Sisa: <b className="text-amber-600">4 Pcs</b> (Min: 5 Pcs) &bull; Supplier: DMC Sentra Grosir
-                    </p>
-                  </div>
-                  <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-800">
-                    Mendekati Min
-                  </Badge>
-                </div>
-              </div>
+              <p className="text-xs text-slate-400 py-6 text-center">
+                Belum ada produk dengan stok menipis.
+              </p>
             </CardContent>
           </Card>
         )}
@@ -445,50 +447,56 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2.5">
-                {MOCK_ONLINE_ORDERS.map((order) => (
-                  <div
-                    key={order.id}
-                    className="p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-300 transition-colors flex items-center justify-between"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant={
-                            order.channel === "WEBSTORE_INTERNAL" || order.channel === "WEBSTORE"
-                              ? "cyan"
-                              : order.channel === "KLIKDOKTER"
-                              ? "success"
-                              : "secondary"
-                          }
-                          className="text-[9px]"
-                        >
-                          {order.channel === "WEBSTORE_INTERNAL"
-                            ? "WEBSTORE TAMANSARI"
-                            : order.channel}
-                        </Badge>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {order.orderNumber}
-                        </span>
+              {onlineOrders.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  Belum ada pesanan online masuk.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {onlineOrders.map((order: any) => (
+                    <div
+                      key={order.id}
+                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-300 transition-colors flex items-center justify-between"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              order.channel === "WEBSTORE_INTERNAL" || order.channel === "WEBSTORE"
+                                ? "cyan"
+                                : order.channel === "KLIKDOKTER"
+                                ? "success"
+                                : "secondary"
+                            }
+                            className="text-[9px]"
+                          >
+                            {order.channel === "WEBSTORE_INTERNAL"
+                              ? "WEBSTORE TAMANSARI"
+                              : order.channel}
+                          </Badge>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {order.orderNumber}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-xs text-slate-800">
+                          {order.customerName} &bull; <span className="text-slate-500 font-normal">{order.phone}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          {(order.items || []).map((i: any) => `${i.productName || i.name} (${i.qty} ${i.unitName || i.unit || "Pcs"})`).join(", ")}
+                        </p>
                       </div>
-                      <p className="font-semibold text-xs text-slate-800">
-                        {order.customerName} &bull; <span className="text-slate-500 font-normal">{order.phone}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-600">
-                        {order.items.map((i) => `${i.name} (${i.qty} ${i.unit})`).join(", ")}
-                      </p>
+                      <div className="text-right">
+                        <p className="font-bold text-xs text-emerald-700">
+                          {formatRupiah(order.totalAmount)}
+                        </p>
+                        <Badge variant={order.status === "PENDING" ? "destructive" : "default"} className="text-[9px] mt-1">
+                          {order.status}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-xs text-emerald-700">
-                        {formatRupiah(order.totalAmount)}
-                      </p>
-                      <Badge variant={order.status === "PENDING" ? "destructive" : "default"} className="text-[9px] mt-1">
-                        {order.status}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : (
@@ -512,29 +520,9 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2.5">
-                {toyBestSellers.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl border border-slate-200 bg-white hover:border-orange-300 transition-colors flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="font-semibold text-xs text-slate-800">{item.name}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {item.category} &bull; Harga: <b>{formatRupiah(item.price)}</b>
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-bold text-orange-700 block">
-                        {item.sold} Terjual
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        Sisa {item.stock} Unit
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <p className="text-xs text-slate-400 py-6 text-center">
+                Belum ada data penjualan produk.
+              </p>
             </CardContent>
           </Card>
         )}

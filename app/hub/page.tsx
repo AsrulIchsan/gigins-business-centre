@@ -16,8 +16,7 @@ import {
 import { HubHeader } from "@/components/hub/hub-header";
 import { useAuth } from "@/lib/use-auth";
 
-// Mock data untuk development (akan diganti dengan Prisma query saat DB aktif)
-const MOCK_BUSINESSES = [
+const INITIAL_BUSINESSES = [
   {
     id: "biz-apotik-tamansari",
     slug: "apotik-tamansari",
@@ -25,8 +24,8 @@ const MOCK_BUSINESSES = [
     type: "PHARMACY",
     icon: Pill,
     color: "emerald",
-    stats: { revenue: 18750000, transactions: 142, lowStock: 3, activeUsers: 4 },
-    lastActivity: "5 menit lalu",
+    stats: { revenue: 0, transactions: 0, lowStock: 0, activeUsers: 0, products: 0, stockValue: 0 },
+    lastActivity: "—",
     status: "online",
   },
   {
@@ -36,8 +35,8 @@ const MOCK_BUSINESSES = [
     type: "RETAIL_TOYS",
     icon: Gamepad2,
     color: "amber",
-    stats: { revenue: 4320000, transactions: 28, lowStock: 0, activeUsers: 2 },
-    lastActivity: "1 jam lalu",
+    stats: { revenue: 0, transactions: 0, lowStock: 0, activeUsers: 0, products: 0, stockValue: 0 },
+    lastActivity: "—",
     status: "online",
   },
   {
@@ -47,25 +46,21 @@ const MOCK_BUSINESSES = [
     type: "RETAIL_PLASTIC",
     icon: Package,
     color: "indigo",
-    stats: { revenue: 0, transactions: 0, lowStock: 0, activeUsers: 3 },
-    lastActivity: "Unit baru siap pakai",
+    stats: { revenue: 0, transactions: 0, lowStock: 0, activeUsers: 0, products: 0, stockValue: 0 },
+    lastActivity: "—",
     status: "online",
   },
 ];
 
-const MOCK_LOGIN_HISTORY = [
-  { id: "1", user: "Gigin (Owner)", business: "Semua Bisnis", ip: "192.168.1.1", device: "Chrome / Windows", status: "SUCCESS", time: "15 Nov 2026, 07:30" },
-  { id: "2", user: "Siti Rahma (Kasir)", business: "Apotik Tamansari", ip: "192.168.1.5", device: "Chrome / Android", status: "SUCCESS", time: "15 Nov 2026, 07:00" },
-  { id: "3", user: "Unknown", business: "—", ip: "10.0.0.99", device: "Firefox / Linux", status: "FAILED", time: "14 Nov 2026, 23:14" },
-  { id: "4", user: "Budi (Manager)", business: "Toko Mainan Pasar Lelea", ip: "192.168.1.8", device: "Safari / macOS", status: "SUCCESS", time: "14 Nov 2026, 09:00" },
-];
-
-const MOCK_ACTIVITY_LOG = [
-  { id: "1", user: "Siti Rahma", business: "Apotik Tamansari", module: "POS", action: "CREATE", desc: "Transaksi POS baru: INV-20261115-0142 — Rp 85.000", time: "10 mnt lalu" },
-  { id: "2", user: "Gigin", business: "Apotik Tamansari", module: "PRODUCT", action: "UPDATE", desc: "Harga jual \"Paracetamol 500mg\" diubah: Rp 1.200 → Rp 1.500", time: "2 jam lalu" },
-  { id: "3", user: "Budi", business: "Toko Mainan", module: "PURCHASE", action: "CREATE", desc: "Faktur pembelian baru: PO-2026-0028 — Rp 1.250.000", time: "3 jam lalu" },
-  { id: "4", user: "Siti Rahma", business: "Apotik Tamansari", module: "POS", action: "VOID", desc: "Transaksi POS INV-20261114-0138 di-void. Alasan: Salah input", time: "1 hari lalu" },
-];
+function formatRelative(iso: string | null): string {
+  if (!iso) return "Belum ada aktivitas";
+  const diffMin = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (diffMin < 1) return "Baru saja";
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} jam lalu`;
+  return new Date(iso).toLocaleDateString("id-ID");
+}
 
 function formatRupiah(n: number) {
   return "Rp " + n.toLocaleString("id-ID");
@@ -74,16 +69,27 @@ function formatRupiah(n: number) {
 export default function HubPage() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"overview" | "login" | "activity">("overview");
-  const [loginHistory, setLoginHistory] = useState(MOCK_LOGIN_HISTORY);
-  const [activityLog, setActivityLog] = useState(MOCK_ACTIVITY_LOG);
+  const [businesses, setBusinesses] = useState(INITIAL_BUSINESSES);
+  const [platformTotals, setPlatformTotals] = useState({
+    revenue: 0,
+    transactions: 0,
+    lowStock: 0,
+    activeUsers: 0,
+    products: 0,
+  });
+  const [loginHistory, setLoginHistory] = useState<Array<{ id: string; user: string; business: string; ip: string; device: string; status: string; time: string }>>([]);
+  const [activityLog, setActivityLog] = useState<Array<{ id: string; user: string; business: string; module: string; action: string; desc: string; time: string }>>([]);
 
   useEffect(() => {
-    async function loadRecentAudit() {
+    async function loadHubData() {
       try {
-        const res = await fetch("/api/audit-logs?limit=5", { cache: "no-store" });
-        const data = await res.json();
-        if (data.success) {
-          if (Array.isArray(data.loginLogs) && data.loginLogs.length > 0) {
+        const [auditRes, sumRes] = await Promise.all([
+          fetch("/api/audit-logs?limit=5", { cache: "no-store" }),
+          fetch("/api/hub/summary", { cache: "no-store" }),
+        ]);
+        const data = await auditRes.json().catch(() => null);
+        if (data?.success) {
+          if (Array.isArray(data.loginLogs)) {
             setLoginHistory(
               data.loginLogs.slice(0, 5).map((l: any) => ({
                 id: l.id,
@@ -96,7 +102,7 @@ export default function HubPage() {
               }))
             );
           }
-          if (Array.isArray(data.activityLogs) && data.activityLogs.length > 0) {
+          if (Array.isArray(data.activityLogs)) {
             setActivityLog(
               data.activityLogs.slice(0, 5).map((a: any) => ({
                 id: a.id,
@@ -110,11 +116,35 @@ export default function HubPage() {
             );
           }
         }
+        const sumData = await sumRes.json().catch(() => null);
+        if (sumData?.success && Array.isArray(sumData.businesses)) {
+          setBusinesses((prev) =>
+            prev.map((b) => {
+              const live = sumData.businesses.find((sb: any) => sb.slug === b.slug);
+              if (!live) return b;
+              return {
+                ...b,
+                stats: {
+                  revenue: live.todayRevenue,
+                  transactions: live.todayTransactions,
+                  lowStock: live.lowStockCount,
+                  activeUsers: live.activeUsers,
+                  products: live.productCount,
+                  stockValue: live.totalStockValue,
+                },
+                lastActivity: formatRelative(live.lastActivityAt),
+              };
+            })
+          );
+          if (sumData.totals) {
+            setPlatformTotals(sumData.totals);
+          }
+        }
       } catch (err) {
-        console.error("Gagal memuat log audit di Hub:", err);
+        console.error("Gagal memuat data Hub:", err);
       }
     }
-    loadRecentAudit();
+    loadHubData();
   }, []);
 
   return (
@@ -130,7 +160,7 @@ export default function HubPage() {
 
         {/* Business Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          {MOCK_BUSINESSES.map((biz) => {
+          {businesses.map((biz) => {
             const Icon = biz.icon;
             const isEmerald = biz.color === "emerald";
             const isIndigo = biz.color === "indigo";
@@ -164,18 +194,26 @@ export default function HubPage() {
                     <p className="font-bold text-gray-900 text-lg">{formatRupiah(biz.stats.revenue)}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">Transaksi</p>
+                    <p className="text-xs text-gray-500">Transaksi Hari Ini</p>
                     <p className="font-bold text-gray-900 text-lg">{biz.stats.transactions}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">Stok Menipis</p>
-                    <p className={`font-bold text-lg ${biz.stats.lowStock > 0 ? "text-red-500" : "text-gray-900"}`}>
-                      {biz.stats.lowStock > 0 ? `⚠️ ${biz.stats.lowStock} produk` : "✅ Aman"}
+                    <p className="text-xs text-gray-500">Total Produk / Stok</p>
+                    <p className="font-bold text-gray-900 text-lg">
+                      {biz.stats.products.toLocaleString("id-ID")} SKU
+                    </p>
+                    <p className="text-[11px] text-gray-400">
+                      {formatRupiah(biz.stats.stockValue)}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500">Pengguna Aktif</p>
                     <p className="font-bold text-gray-900 text-lg">{biz.stats.activeUsers} orang</p>
+                    {biz.stats.lowStock > 0 && (
+                      <p className="text-[11px] text-red-500 font-medium">
+                        {biz.stats.lowStock.toLocaleString("id-ID")} stok perlu cek
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -237,10 +275,10 @@ export default function HubPage() {
             {activeTab === "overview" && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                  { label: "Total Pendapatan Hari Ini", value: formatRupiah(23070000), icon: TrendingUp, color: "text-emerald-600 bg-emerald-50" },
-                  { label: "Total Transaksi", value: "170", icon: ShoppingCart, color: "text-blue-600 bg-blue-50" },
-                  { label: "Total Pengguna", value: "6 orang", icon: Users, color: "text-purple-600 bg-purple-50" },
-                  { label: "Stok Perlu Perhatian", value: "3 produk", icon: AlertCircle, color: "text-red-600 bg-red-50" },
+                  { label: "Total Pendapatan Hari Ini", value: formatRupiah(platformTotals.revenue), icon: TrendingUp, color: "text-emerald-600 bg-emerald-50" },
+                  { label: "Total Transaksi", value: platformTotals.transactions.toLocaleString("id-ID"), icon: ShoppingCart, color: "text-blue-600 bg-blue-50" },
+                  { label: "Total Pengguna Aktif", value: `${platformTotals.activeUsers} orang`, icon: Users, color: "text-purple-600 bg-purple-50" },
+                  { label: "Stok Perlu Perhatian", value: `${platformTotals.lowStock.toLocaleString("id-ID")} produk`, icon: AlertCircle, color: "text-red-600 bg-red-50" },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (

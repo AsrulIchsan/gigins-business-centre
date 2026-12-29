@@ -18,65 +18,46 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function ReturPenjualanPage() {
-  const [saleNumberSearch, setSaleNumberSearch] = useState("SL-TS-981240");
-  const [saleFound, setSaleFound] = useState<any>({
-    saleNumber: "SL-TS-981240",
-    customerName: "Budi Santoso",
-    date: "2026-11-14 14:15",
-    items: [
-      {
-        name: "Sanmol 500mg (Paracetamol)",
-        unit: "Tablet",
-        qty: 10,
-        sellPrice: 500,
-        subtotal: 5000,
-        batchNumber: "BCH-SNM-24A",
-      },
-      {
-        name: "Cetirizine 10mg Novell",
-        unit: "Strip",
-        qty: 1,
-        sellPrice: 11000,
-        subtotal: 11000,
-        batchNumber: "CTZ-24-X1",
-      },
-    ],
-    totalAmount: 16000,
-  });
+  const [saleNumberSearch, setSaleNumberSearch] = useState("");
+  const [saleFound, setSaleFound] = useState<any>(null);
 
-  const [returnQty, setReturnQty] = useState(5);
-  const [reason, setReason] = useState("Pasien salah beli obat / tidak cocok dosis");
+  const [returnQty, setReturnQty] = useState(1);
+  const [reason, setReason] = useState("");
   const [isDone, setIsDone] = useState(false);
 
-  const handleSearchSale = () => {
-    if (!saleNumberSearch.trim()) {
+  const handleSearchSale = async () => {
+    const q = saleNumberSearch.trim().toUpperCase();
+    if (!q) {
       alert("Masukkan nomor nota/struk kasir terlebih dahulu!");
       return;
     }
-    setSaleFound({
-      saleNumber: saleNumberSearch.trim().toUpperCase(),
-      customerName: "Budi Santoso",
-      date: "2026-11-14 14:15",
-      items: [
-        {
-          name: "Sanmol 500mg (Paracetamol)",
-          unit: "Tablet",
-          qty: 10,
-          sellPrice: 500,
-          subtotal: 5000,
-          batchNumber: "BCH-SNM-24A",
-        },
-        {
-          name: "Cetirizine 10mg Novell",
-          unit: "Strip",
-          qty: 1,
-          sellPrice: 11000,
-          subtotal: 11000,
-          batchNumber: "CTZ-24-X1",
-        },
-      ],
-      totalAmount: 16000,
-    });
+    try {
+      const res = await fetch("/api/pos/checkout", { cache: "no-store" });
+      const data = await res.json();
+      const match = (data?.sales || []).find((s: any) => s.saleNumber?.toUpperCase() === q);
+      if (match) {
+        setSaleFound({
+          saleNumber: match.saleNumber,
+          customerName: match.cashier || "-",
+          date: new Date(match.date).toLocaleString("id-ID"),
+          items: (match.items || []).map((it: any) => ({
+            name: it.name,
+            unit: it.unitName,
+            qty: it.qty,
+            sellPrice: it.sellPrice,
+            subtotal: it.subtotal,
+            batchNumber: it.batchNumber || "-",
+          })),
+          totalAmount: match.totalAmount,
+        });
+      } else {
+        setSaleFound(null);
+        alert(`Transaksi dengan nomor nota "${q}" tidak ditemukan di database.`);
+      }
+    } catch {
+      setSaleFound(null);
+      alert("Gagal mencari transaksi di database.");
+    }
     setIsDone(false);
   };
 

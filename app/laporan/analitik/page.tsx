@@ -19,108 +19,45 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function AnalitikCerdasPage() {
-  // Smart Forecasting Data Model
-  const forecastData = [
-    {
-      productName: "Sanmol 500mg (Paracetamol)",
-      unit: "Box",
-      currentStock: 4, // 4 Box = 400 tab
-      avgSalesWeekly: 2.5, // 2.5 Box/week
-      leadTimeDays: 2, // PBF shipping lead time
-      safetyStock: 1, // safety reserve
-      reorderPoint: 2, // When to order
-      recommendedOrderQty: 10, // Recommended PO
-      estimatedBudget: 380000,
-      confidence: "96%",
-    },
-    {
-      productName: "Amoxicillin 500mg Hexpharm",
-      unit: "Box",
-      currentStock: 3,
-      avgSalesWeekly: 1.8,
-      leadTimeDays: 3,
-      safetyStock: 1,
-      reorderPoint: 2,
-      recommendedOrderQty: 8,
-      estimatedBudget: 464000,
-      confidence: "92%",
-    },
-    {
-      productName: "Antasida Doen Tablet Kunyah",
-      unit: "Box",
-      currentStock: 2,
-      avgSalesWeekly: 2.0,
-      leadTimeDays: 2,
-      safetyStock: 1,
-      reorderPoint: 2,
-      recommendedOrderQty: 12,
-      estimatedBudget: 336000,
-      confidence: "94%",
-    },
-  ];
+  // Smart Forecasting Data Model (kosong hingga riwayat penjualan tersedia)
+  const forecastData: Array<{
+    productName: string;
+    unit: string;
+    currentStock: number;
+    avgSalesWeekly: number;
+    leadTimeDays: number;
+    safetyStock: number;
+    reorderPoint: number;
+    recommendedOrderQty: number;
+    estimatedBudget: number;
+    confidence: string;
+  }> = [];
 
   // Price & Competitor Analysis
-  const priceAnalysis = [
-    {
-      productName: "Sanmol 500mg",
-      unit: "Strip",
-      hpp: 4000,
-      ourPrice: 5000,
-      ourMargin: "25.0%",
-      marketAvgPrice: 5500,
-      competitorMin: 4800,
-      competitorMax: 6000,
-      status: "KOMPETITIF (Optimal)",
-    },
-    {
-      productName: "Amoxicillin 500mg",
-      unit: "Strip",
-      hpp: 6000,
-      ourPrice: 8000,
-      ourMargin: "33.3%",
-      marketAvgPrice: 8500,
-      competitorMin: 7500,
-      competitorMax: 9000,
-      status: "KOMPETITIF (Optimal)",
-    },
-    {
-      productName: "Cetirizine 10mg",
-      unit: "Strip",
-      hpp: 8000,
-      ourPrice: 11000,
-      ourMargin: "37.5%",
-      marketAvgPrice: 12000,
-      competitorMin: 10500,
-      competitorMax: 13000,
-      status: "MARGIN TINGGI",
-    },
-  ];
+  const priceAnalysis: Array<{
+    productName: string;
+    unit: string;
+    hpp: number;
+    ourPrice: number;
+    ourMargin: string;
+    marketAvgPrice: number;
+    competitorMin: number;
+    competitorMax: number;
+    status: string;
+  }> = [];
 
   // Discount Impact on Profit Analysis
-  const discountImpact = [
-    {
-      promoName: "Diskon Member Silver (3%)",
-      transactionsCount: 38,
-      grossSales: 1820000,
-      discountGiven: 54600,
-      netSales: 1765400,
-      totalCOGS: 1280000,
-      netProfit: 485400,
-      profitMargin: "27.5%",
-      impactVerdict: "Sangat Sehat (+35% Kunjungan Pasien)",
-    },
-    {
-      promoName: "Diskon Member Gold (5%)",
-      transactionsCount: 24,
-      grossSales: 2150000,
-      discountGiven: 107500,
-      netSales: 2042500,
-      totalCOGS: 1470000,
-      netProfit: 572500,
-      profitMargin: "28.0%",
-      impactVerdict: "Sangat Sehat (Basket Size Naik Rp 89k)",
-    },
-  ];
+  const discountImpact: Array<{
+    promoName: string;
+    transactionsCount: number;
+    grossSales: number;
+    discountGiven: number;
+    netSales: number;
+    totalCOGS: number;
+    netProfit: number;
+    profitMargin: string;
+    impactVerdict: string;
+  }> = [];
 
   return (
     <div className="space-y-6">

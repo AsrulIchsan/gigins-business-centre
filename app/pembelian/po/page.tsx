@@ -48,28 +48,16 @@ export default function PurchaseOrderPage() {
   const isDynamic = pathname?.startsWith("/b/");
   const fakturHref = isDynamic ? `/b/${activeBusiness.slug}/pembelian/faktur` : "/pembelian/faktur";
 
-  const [poList, setPoList] = useState([
-    {
-      id: "PO-KF-202611-001",
-      supplierName: "PT Kimia Farma Trading & Distribution",
-      orderDate: "2026-11-14",
-      expectedDate: "2026-11-16",
-      status: "SENT", // DRAFT, SENT, RECEIVED, CANCELLED
-      totalAmount: 1840000,
-      itemCount: 3,
-      notes: "Pengiriman via kurir PBF - Prioritaskan Paracetamol dan Antasida",
-    },
-    {
-      id: "PO-AAM-202611-002",
-      supplierName: "PT Anugrah Argon Medica",
-      orderDate: "2026-11-12",
-      expectedDate: "2026-11-14",
-      status: "RECEIVED",
-      totalAmount: 2350000,
-      itemCount: 2,
-      notes: "Faktur telah diterima & stok batch diperbarui",
-    },
-  ]);
+  const [poList, setPoList] = useState<Array<{
+    id: string;
+    supplierName: string;
+    orderDate: string;
+    expectedDate: string;
+    status: string;
+    totalAmount: number;
+    itemCount: number;
+    notes: string;
+  }>>([]);
 
   const { suppliers, addSupplier } = useMasterDataStore();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -106,24 +94,7 @@ export default function PurchaseOrderPage() {
     setIsAddSupplierModalOpen(false);
   };
 
-  const [newPoItems, setNewPoItems] = useState<POItem[]>([
-    {
-      productId: INITIAL_PRODUCTS[0].id,
-      name: INITIAL_PRODUCTS[0].name,
-      unit: "Box",
-      qty: 10,
-      estimatedPrice: 38000,
-      subtotal: 380000,
-    },
-    {
-      productId: INITIAL_PRODUCTS[3].id,
-      name: INITIAL_PRODUCTS[3].name,
-      unit: "Box",
-      qty: 5,
-      estimatedPrice: 28000,
-      subtotal: 140000,
-    },
-  ]);
+  const [newPoItems, setNewPoItems] = useState<POItem[]>([]);
 
   const handleCreatePO = () => {
     const supplier = suppliers.find((s) => s.id === selectedSupplierId);

@@ -35,7 +35,7 @@ export default function MemberCrmPage() {
   const isDynamic = pathname?.startsWith("/b/");
   const waHref = isDynamic ? `/b/${activeBusiness.slug}/crm/whatsapp` : "/crm/whatsapp";
 
-  const [customers, setCustomers] = useState<MockCustomer[]>(MOCK_CUSTOMERS);
+  const [customers, setCustomers] = useState<MockCustomer[]>([]);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newName, setNewName] = useState("");

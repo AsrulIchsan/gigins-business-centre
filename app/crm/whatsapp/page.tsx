@@ -32,7 +32,7 @@ export default function WhatsAppMarketingPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<string>("REFILL_REMINDER");
   const [selectedPhone, setSelectedPhone] = useState(customers[0]?.phone || "");
   const [patientName, setPatientName] = useState(customers[0]?.name || "");
-  const [medicineName, setMedicineName] = useState("Amlodipine 10mg Dexa");
+  const [medicineName, setMedicineName] = useState("");
   const [customText, setCustomText] = useState("");
 
   // Modal Tambah Pasien Baru Langsung
@@ -64,26 +64,15 @@ export default function WhatsAppMarketingPage() {
     PROMO: `Kabar gembira untuk Member {nama_pasien}! Nikmati Promo Sehat Spesial Apotik Tamansari diskon hingga 15% untuk vitamin dan suplemen keluarga selama pekan ini. Tunjukkan pesan ini ke kasir.`,
   };
 
-  const [messageLogs, setMessageLogs] = useState([
-    {
-      id: "LOG-WA-01",
-      patient: "Budi Santoso",
-      phone: "081234567890",
-      type: "PENGINGAT TEBUS OBAT",
-      message: "Pengingat obat rutin Amlodipine 10mg diperkirakan habis dalam 3 hari...",
-      time: "Hari ini, 09:30",
-      status: "DELIVERED",
-    },
-    {
-      id: "LOG-WA-02",
-      patient: "Ibu Ratna Dewi",
-      phone: "081987654321",
-      type: "STRUK DIGITAL POS",
-      message: "Struk transaksi SL-TS-981240 total Rp 16.000 telah dikirim...",
-      time: "Hari ini, 14:16",
-      status: "DELIVERED",
-    },
-  ]);
+  const [messageLogs, setMessageLogs] = useState<Array<{
+    id: string;
+    patient: string;
+    phone: string;
+    type: string;
+    message: string;
+    time: string;
+    status: string;
+  }>>([]);
 
   const activeTemplateText =
     templates[selectedTemplate as keyof typeof templates]

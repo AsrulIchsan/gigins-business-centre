@@ -13,7 +13,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { INITIAL_PRODUCTS } from "@/lib/mock-data";
 import type { PharmacyStockItem, AiPharmacistResponse, DrugClass } from "@/lib/ai-pharmacist";
 
 export const dynamic = "force-dynamic";
@@ -99,18 +98,7 @@ async function buildStockList(businessSlug: string): Promise<PharmacyStockItem[]
     // Fallback to INITIAL_PRODUCTS if DB unavailable
   }
 
-  return INITIAL_PRODUCTS.filter((p) => p.totalStock > 0).map((p) => ({
-    productId: p.id,
-    name: p.name,
-    genericName: p.genericName,
-    category: p.category,
-    description: p.genericName,
-    indication: undefined,
-    drugClass: inferDrugClass(p.category, p.genericName),
-    sellingPrice: p.units[0]?.sellPrice ?? 0,
-    totalStock: p.totalStock,
-    baseUnit: p.baseUnit,
-  }));
+  return [];
 }
 
 // ─── Filter stock context so large catalogs (2,000+ SKUs) don't bloat prompts ─

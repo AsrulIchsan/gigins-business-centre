@@ -48,7 +48,7 @@ export default function MasterObatPage() {
     fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+        if (data?.success && Array.isArray(data.products)) {
           setProducts(data.products);
         }
       })
@@ -142,31 +142,8 @@ export default function MasterObatPage() {
     alert(`Produk "${newName}" berhasil ditambahkan ke katalog master dengan harga jual Rp ${sellPrice.toLocaleString("id-ID")}!`);
   };
 
-  // Price Change History Log Mock
-  const [priceLogs, setPriceLogs] = useState<any[]>([
-    {
-      date: "2026-11-10 14:20",
-      product: "Sanmol 500mg (Paracetamol)",
-      unit: "Tablet",
-      oldPrice: 450,
-      newPrice: 500,
-      oldMargin: 12.5,
-      newMargin: 25.0,
-      user: "apt. Nurul Aulia, S.Farm",
-      reason: "Penyesuaian kenaikan HPP dari PBF Kimia Farma",
-    },
-    {
-      date: "2026-11-05 09:15",
-      product: "Amoxicillin 500mg Hexpharm",
-      unit: "Strip",
-      oldPrice: 7500,
-      newPrice: 8000,
-      oldMargin: 25.0,
-      newMargin: 33.3,
-      user: "Siti Rahma (TTK)",
-      reason: "Penetapan margin standar HET retail",
-    },
-  ]);
+  // Price Change History Log (real data only)
+  const [priceLogs, setPriceLogs] = useState<any[]>([]);
 
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 

@@ -143,7 +143,7 @@ export default function PosPage() {
     fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+        if (data?.success && Array.isArray(data.products)) {
           setProducts(data.products);
         }
       })

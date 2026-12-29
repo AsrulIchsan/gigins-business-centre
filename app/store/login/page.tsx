@@ -148,33 +148,6 @@ export default function StoreLoginPage() {
             </Button>
           </form>
 
-          {/* Quick Demo Login Option */}
-          <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
-            <span className="font-bold text-slate-700 block">Akun Uji Coba Cepat:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoneOrEmail("08122334455");
-                  setPassword("123456");
-                }}
-                className="px-2 py-1 bg-white rounded border text-emerald-700 hover:bg-emerald-50 font-mono text-[10px]"
-              >
-                Rina Marlina (08122334455)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoneOrEmail("081234567890");
-                  setPassword("123456");
-                }}
-                className="px-2 py-1 bg-white rounded border text-emerald-700 hover:bg-emerald-50 font-mono text-[10px]"
-              >
-                Budi S. (081234567890)
-              </button>
-            </div>
-          </div>
-
           <div className="mt-6 pt-4 border-t border-slate-100 text-center text-xs text-slate-500">
             Belum memiliki akun member?{" "}
             <Link href="/store/register" className="text-emerald-600 font-bold hover:underline">

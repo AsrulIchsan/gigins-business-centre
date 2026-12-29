@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBusinessStore } from "@/lib/business-store";
@@ -42,22 +42,34 @@ export default function StokOpnameMobilePage() {
   const isDynamic = pathname?.startsWith("/b/");
   const backHref = isDynamic ? `/b/${activeBusiness.slug}/dashboard` : "/";
 
-  const [opnameList, setOpnameList] = useState<OpnameEntry[]>(
-    INITIAL_PRODUCTS.map((p) => {
-      const batch = p.batches[0];
-      return {
-        productId: p.id,
-        name: p.name,
-        batchNumber: batch ? batch.batchNumber : "GEN-01",
-        expiredDate: batch ? batch.expiredDate : "2027-12-31",
-        systemQty: p.totalStock,
-        physicalQty: p.totalStock, // default matches
-        difference: 0,
-        unit: p.baseUnit,
-        notes: "",
-      };
-    })
-  );
+  const [opnameList, setOpnameList] = useState<OpnameEntry[]>([]);
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}&limit=200`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.products)) {
+          setOpnameList(
+            d.products.map((p: MockProduct) => {
+              const batch = p.batches?.[0];
+              return {
+                productId: p.id,
+                name: p.name,
+                batchNumber: batch ? batch.batchNumber : "-",
+                expiredDate: batch ? batch.expiredDate : "-",
+                systemQty: p.totalStock,
+                physicalQty: p.totalStock,
+                difference: 0,
+                unit: p.baseUnit,
+                notes: "",
+              };
+            })
+          );
+        }
+      })
+      .catch(() => setOpnameList([]));
+  }, [activeBusiness?.slug]);
 
   const [search, setSearch] = useState("");
   const [isCameraActive, setIsCameraActive] = useState(false);

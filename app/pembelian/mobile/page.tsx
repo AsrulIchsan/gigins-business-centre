@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBusinessStore } from "@/lib/business-store";
@@ -14,7 +14,8 @@ import {
   Plus,
   Calendar,
 } from "lucide-react";
-import { INITIAL_PRODUCTS, MOCK_SUPPLIERS } from "@/lib/mock-data";
+import { MockProduct } from "@/lib/mock-data";
+import { useMasterDataStore } from "@/lib/master-data-store";
 import { formatRupiah } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,16 +28,31 @@ export default function MobilePembelianPage() {
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const backHref = isDynamic ? `/b/${activeBusiness.slug}/pembelian/faktur` : "/pembelian/faktur";
 
-  const [supplierId, setSupplierId] = useState(MOCK_SUPPLIERS[0].id);
+  const { suppliers } = useMasterDataStore();
+  const [productList, setProductList] = useState<MockProduct[]>([]);
+  const [supplierId, setSupplierId] = useState(suppliers[0]?.id || "");
   const [invoiceNumber, setInvoiceNumber] = useState("");
-  const [batchNumber, setBatchNumber] = useState("BCH-NEW-01");
+  const [batchNumber, setBatchNumber] = useState("");
   const [expiredDate, setExpiredDate] = useState("2028-06-30");
-  const [selectedProductId, setSelectedProductId] = useState(INITIAL_PRODUCTS[0].id);
-  const [qty, setQty] = useState(10);
-  const [buyPrice, setBuyPrice] = useState(38000);
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [qty, setQty] = useState(1);
+  const [buyPrice, setBuyPrice] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const product = INITIAL_PRODUCTS.find((p) => p.id === selectedProductId) || INITIAL_PRODUCTS[0];
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}&limit=200`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.products)) {
+          setProductList(d.products);
+          if (d.products[0]?.id) setSelectedProductId(d.products[0].id);
+        }
+      })
+      .catch(() => setProductList([]));
+  }, [activeBusiness?.slug]);
+
+  const product = productList.find((p) => p.id === selectedProductId) || productList[0];
   const total = qty * buyPrice;
 
   const handleSave = () => {
@@ -79,7 +95,7 @@ export default function MobilePembelianPage() {
               onChange={(e) => setSupplierId(e.target.value)}
               className="w-full text-xs p-2 rounded-lg border bg-slate-50 font-medium"
             >
-              {MOCK_SUPPLIERS.filter((s) => !s.isConsignment).map((s) => (
+              {suppliers.filter((s) => !s.isConsignment).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -115,7 +131,7 @@ export default function MobilePembelianPage() {
               onChange={(e) => setSelectedProductId(e.target.value)}
               className="w-full text-xs p-2 rounded-lg border bg-slate-50 font-medium"
             >
-              {INITIAL_PRODUCTS.map((p) => (
+              {productList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -150,7 +166,7 @@ export default function MobilePembelianPage() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[10px] text-slate-500 font-semibold block mb-1">
-                Qty Diterima ({product.units[0].unitName}):
+                Qty Diterima ({product?.units?.[0]?.unitName || product?.baseUnit || "Pcs"}):
               </label>
               <Input
                 type="number"
@@ -198,7 +214,7 @@ export default function MobilePembelianPage() {
             <div>
               <h3 className="font-bold text-base text-slate-900">Faktur Berhasil Disimpan!</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Stok batch {batchNumber} ({product.name}) telah masuk ke inventori FIFO apotek.
+                Stok batch {batchNumber} ({product?.name || "-"}) telah masuk ke inventori FIFO apotek.
               </p>
             </div>
             <Button

@@ -54,83 +54,7 @@ interface StockMutationItem {
   user: string;
 }
 
-const INITIAL_MUTATIONS: StockMutationItem[] = [
-  {
-    id: "mut-1",
-    date: "2026-11-14 14:15",
-    type: "SALE",
-    ref: "SL-TS-981240",
-    batch: "BCH-SNM-24A",
-    exp: "2026-12-10",
-    qtyIn: 0,
-    qtyOut: 10,
-    balanceBefore: 420,
-    balanceAfter: 410,
-    unit: "Tablet",
-    notes: "Penjualan Kasir POS Shift 1 (FIFO Earliest Batch)",
-    user: "Siti Rahma (Kasir)",
-  },
-  {
-    id: "mut-2",
-    date: "2026-11-14 10:30",
-    type: "SALE",
-    ref: "SL-TS-981232",
-    batch: "BCH-SNM-24A",
-    exp: "2026-12-10",
-    qtyIn: 0,
-    qtyOut: 20,
-    balanceBefore: 440,
-    balanceAfter: 420,
-    unit: "Tablet",
-    notes: "Penjualan Resep dr. Hendra Gunawan",
-    user: "Siti Rahma (Kasir)",
-  },
-  {
-    id: "mut-3",
-    date: "2026-11-13 16:00",
-    type: "SALE_RETURN",
-    ref: "RET-SL-004",
-    batch: "BCH-SNM-24A",
-    exp: "2026-12-10",
-    qtyIn: 10,
-    qtyOut: 0,
-    balanceBefore: 430,
-    balanceAfter: 440,
-    unit: "Tablet",
-    notes: "Retur Penjualan: Pasien kelebihan tebus obat",
-    user: "apt. Nurul Aulia",
-  },
-  {
-    id: "mut-4",
-    date: "2026-11-10 11:20",
-    type: "PURCHASE",
-    ref: "FAK-KF-89211",
-    batch: "BCH-SNM-26C",
-    exp: "2027-11-20",
-    qtyIn: 200,
-    qtyOut: 0,
-    balanceBefore: 230,
-    balanceAfter: 430,
-    unit: "Tablet",
-    notes: "Penerimaan Faktur Pembelian PBF Kimia Farma (Batch Baru)",
-    user: "apt. Nurul Aulia",
-  },
-  {
-    id: "mut-5",
-    date: "2026-11-01 08:00",
-    type: "OPNAME",
-    ref: "OPN-20261101",
-    batch: "BCH-SNM-24A",
-    exp: "2026-12-10",
-    qtyIn: 0,
-    qtyOut: 2,
-    balanceBefore: 232,
-    balanceAfter: 230,
-    unit: "Tablet",
-    notes: "Penyesuaian Selisih Fisik Opname Awal Bulan",
-    user: "Siti Rahma (Kasir)",
-  },
-];
+const INITIAL_MUTATIONS: StockMutationItem[] = [];
 
 export default function KartuStokPage() {
   const { products, setProducts, updateProductBatches, addBatchToProduct, updateProductStock } = useMasterDataStore();
@@ -146,10 +70,10 @@ export default function KartuStokPage() {
     fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+        if (data?.success && Array.isArray(data.products)) {
           setProducts(data.products);
           setSelectedProductId((prev) =>
-            data.products.some((p: MockProduct) => p.id === prev) ? prev : data.products[0].id
+            data.products.some((p: MockProduct) => p.id === prev) ? prev : data.products[0]?.id || ""
           );
         }
       })
@@ -189,7 +113,23 @@ export default function KartuStokPage() {
     reason: "Penyesuaian stok fisik kartu stok",
   });
 
-  const product = productList.find((p) => p.id === selectedProductId) || productList[0];
+  const EMPTY_PRODUCT: MockProduct = {
+    id: "",
+    name: "Belum ada produk",
+    genericName: "",
+    category: "-",
+    barcode: "",
+    isConsignment: false,
+    supplierName: "-",
+    minStock: 0,
+    maxStock: 0,
+    baseUnit: "Pcs",
+    units: [],
+    batches: [],
+    totalStock: 0,
+    defaultMarginPct: 0,
+  };
+  const product = productList.find((p) => p.id === selectedProductId) || productList[0] || EMPTY_PRODUCT;
 
   const filteredProducts = productList.filter((p) => {
     const q = productSearch.trim().toLowerCase();

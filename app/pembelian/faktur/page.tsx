@@ -52,30 +52,17 @@ export default function FakturPembelianPage() {
   const mobileHref = isDynamic ? `/b/${activeBusiness.slug}/pembelian/mobile` : "/pembelian/mobile";
   const returHref = isDynamic ? `/b/${activeBusiness.slug}/pembelian/retur` : "/pembelian/retur";
 
-  const [invoices, setInvoices] = useState([
-    {
-      id: "PUR-202611-001",
-      invoiceNumber: "FAK-KF-99812",
-      supplierName: "PT Kimia Farma Trading & Distribution",
-      invoiceDate: "2026-11-14",
-      dueDate: "2026-12-14", // 30 days term
-      totalAmount: 1840000,
-      paidAmount: 0,
-      status: "POSTED", // DRAFT, POSTED, PAID
-      itemCount: 2,
-    },
-    {
-      id: "PUR-202611-002",
-      invoiceNumber: "FAK-AAM-55410",
-      supplierName: "PT Anugrah Argon Medica",
-      invoiceDate: "2026-11-10",
-      dueDate: "2026-12-01",
-      totalAmount: 2350000,
-      paidAmount: 2350000,
-      status: "PAID",
-      itemCount: 1,
-    },
-  ]);
+  const [invoices, setInvoices] = useState<Array<{
+    id: string;
+    invoiceNumber: string;
+    supplierName: string;
+    invoiceDate: string;
+    dueDate: string;
+    totalAmount: number;
+    paidAmount: number;
+    status: string;
+    itemCount: number;
+  }>>([]);
 
   const { suppliers, addSupplier } = useMasterDataStore();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -116,28 +103,7 @@ export default function FakturPembelianPage() {
   };
 
   // Invoice Items being inputted
-  const [items, setItems] = useState<PurchaseInvoiceItem[]>([
-    {
-      productId: INITIAL_PRODUCTS[0].id,
-      name: INITIAL_PRODUCTS[0].name,
-      unit: "Box",
-      batchNumber: "BCH-SNM-27X",
-      expiredDate: "2028-04-30",
-      qty: 20,
-      buyPrice: 38000,
-      subtotal: 760000,
-    },
-    {
-      productId: INITIAL_PRODUCTS[1].id,
-      name: INITIAL_PRODUCTS[1].name,
-      unit: "Box",
-      batchNumber: "AMX-2026-N2",
-      expiredDate: "2028-08-15",
-      qty: 15,
-      buyPrice: 58000,
-      subtotal: 870000,
-    },
-  ]);
+  const [items, setItems] = useState<PurchaseInvoiceItem[]>([]);
 
   const totalInvoice = items.reduce((sum, it) => sum + it.subtotal, 0);
 

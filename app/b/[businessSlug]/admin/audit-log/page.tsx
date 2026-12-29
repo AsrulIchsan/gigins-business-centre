@@ -30,86 +30,19 @@ import {
 const MODULES = ["Semua", "POS", "PRODUCT", "PURCHASE", "STOCK", "FINANCE", "USER", "CRM", "SETTING"];
 const ACTIONS = ["Semua", "CREATE", "UPDATE", "DELETE", "VOID", "APPROVE", "REJECT"];
 
-const ALL_MOCK_LOGS = [
-  {
-    id: "1",
-    businessSlug: "apotik-tamansari",
-    user: "Siti Rahma, A.Md.Farm",
-    role: "KASIR",
-    module: "POS",
-    action: "CREATE",
-    entity: "INV-20261115-0142",
-    desc: "Transaksi POS baru: INV-20261115-0142 — Total Rp 85.000",
-    time: "Hari ini, 07:42 WIB",
-    oldData: null,
-    newData: { total: 85000, items: 3, paymentMethod: "CASH" },
-  },
-  {
-    id: "2",
-    businessSlug: "apotik-tamansari",
-    user: "Gigin",
-    role: "OWNER",
-    module: "PRODUCT",
-    action: "UPDATE",
-    entity: "Paracetamol 500mg",
-    desc: "Harga jual diubah dari Rp 1.200 → Rp 1.500",
-    time: "Hari ini, 05:50 WIB",
-    oldData: { sellPrice: 1200, buyPriceHpp: 800 },
-    newData: { sellPrice: 1500, buyPriceHpp: 950 },
-  },
-  {
-    id: "3",
-    businessSlug: "apotik-tamansari",
-    user: "Siti Rahma, A.Md.Farm",
-    role: "KASIR",
-    module: "POS",
-    action: "VOID",
-    entity: "INV-20261114-0138",
-    desc: "Transaksi di-void. Alasan: Salah input nominal resep",
-    time: "14/11/2026 15:22 WIB",
-    oldData: { status: "PAID", total: 120000 },
-    newData: { status: "VOID", total: 0, reason: "Salah input nominal resep" },
-  },
-  {
-    id: "4",
-    businessSlug: "apotik-tamansari",
-    user: "apt. Nurul Aulia, S.Farm",
-    role: "MANAGER",
-    module: "STOCK",
-    action: "APPROVE",
-    entity: "OPNAME-2026-11-14",
-    desc: "Stok opname bulanan disetujui (selisih 2 botol rusak)",
-    time: "14/11/2026 11:00 WIB",
-    oldData: { status: "PENDING", diff: -2 },
-    newData: { status: "APPROVED", approvedBy: "apt. Nurul Aulia" },
-  },
-  {
-    id: "5",
-    businessSlug: "toko-mainan-pasar-lelea",
-    user: "Budi Santoso",
-    role: "MANAGER",
-    module: "PURCHASE",
-    action: "CREATE",
-    entity: "PO-LELEA-2026-088",
-    desc: "Faktur penerimaan barang: INV-TOYS-7721 — Total Rp 4.850.000",
-    time: "14/11/2026 16:30 WIB",
-    oldData: null,
-    newData: { supplier: "CV Mainan Jaya Sentosa", total: 4850000, terms: "TEMPO_30_HARI" },
-  },
-  {
-    id: "6",
-    businessSlug: "toko-mainan-pasar-lelea",
-    user: "Dewi Lestari",
-    role: "KASIR",
-    module: "POS",
-    action: "CREATE",
-    entity: "SL-ML-0045",
-    desc: "Transaksi kasir mainan tunai: Diecast Hotwheels & Robot — Rp 180.000",
-    time: "14/11/2026 14:10 WIB",
-    oldData: null,
-    newData: { total: 180000, items: 2, cashier: "Dewi Lestari" },
-  },
-];
+const ALL_MOCK_LOGS: Array<{
+  id: string;
+  businessSlug: string;
+  user: string;
+  role: string;
+  module: string;
+  action: string;
+  entity: string;
+  desc: string;
+  time: string;
+  oldData: any;
+  newData: any;
+}> = [];
 
 const ACTION_COLORS: Record<string, string> = {
   CREATE: "bg-blue-50 text-blue-700 border-blue-200",
@@ -140,7 +73,7 @@ export default function AuditLogPage() {
         const res = await fetch(`/api/audit-logs?businessSlug=${slug}`, { cache: "no-store" });
         const data = await res.json();
         if (data.success) {
-          if (Array.isArray(data.activityLogs) && data.activityLogs.length > 0) {
+          if (Array.isArray(data.activityLogs)) {
             const mapped = data.activityLogs.map((a: any) => ({
               id: a.id,
               businessSlug: a.businessSlug,
