@@ -79,7 +79,7 @@ export default function MasterObatPage() {
   const [newHpp, setNewHpp] = useState(1000);
   const [newMargin, setNewMargin] = useState(25);
   const [newStock, setNewStock] = useState(100);
-  const [newMinStock, setNewMinStock] = useState(20);
+  const [newMinStock, setNewMinStock] = useState(2);
 
   const handleSaveNewProduct = (e: React.FormEvent) => {
     e.preventDefault();

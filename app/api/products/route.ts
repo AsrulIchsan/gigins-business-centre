@@ -317,7 +317,7 @@ export async function POST(request: NextRequest) {
           categoryId: category.id,
           supplierId,
           isConsignment: !!body.isConsignment,
-          minStock: 20,
+          minStock: 2,
           maxStock: Math.max(100, body.initialStock * 3),
           isActive: true,
         },

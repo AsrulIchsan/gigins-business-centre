@@ -218,7 +218,7 @@ export const useMasterDataStore = create<MasterDataState>()(
           barcode: data.barcode?.trim() || `899${Date.now().toString().slice(-9)}`,
           isConsignment: data.isConsignment || false,
           supplierName: data.supplierName?.trim() || "PT Kimia Farma Trading & Dist",
-          minStock: 20,
+          minStock: 2,
           maxStock: 500,
           baseUnit,
           units,
