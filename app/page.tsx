@@ -148,7 +148,7 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          {/* Quick Action Touch Buttons */}
+          {/* Quick Action Touch Button (Unified Responsive POS) */}
           <div className="flex flex-wrap gap-2 w-full md:w-auto">
             <Link href={bHref("/pos")} className="flex-1 sm:flex-none">
               <Button
@@ -164,21 +164,7 @@ export default function DashboardPage() {
                     isPharmacy ? "text-emerald-600" : "text-amber-600"
                   }`}
                 />
-                POS Desktop
-              </Button>
-            </Link>
-            <Link href={bHref("/pos/mobile")} className="flex-1 sm:flex-none">
-              <Button
-                size="touch"
-                variant="default"
-                className={`w-full text-white font-bold shadow-md border ${
-                  isPharmacy
-                    ? "bg-emerald-500 hover:bg-emerald-400 border-emerald-400"
-                    : "bg-orange-500 hover:bg-orange-400 border-orange-400"
-                }`}
-              >
-                <Smartphone className="mr-2 h-5 w-5" />
-                Kasir HP (Cam Barcode)
+                Buka Kasir POS
               </Button>
             </Link>
           </div>
@@ -293,21 +279,21 @@ export default function DashboardPage() {
               <div className="w-10 h-10 mx-auto rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                 <Smartphone className="h-5 w-5" />
               </div>
-              <p className="font-semibold text-xs text-slate-800">Opname HP</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Scanner Kamera</p>
+              <p className="font-semibold text-xs text-slate-800">Stok Opname</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Cek Fisik Stok</p>
             </div>
           </Link>
 
-          <Link href={bHref("/pembelian/faktur")} className="group">
+          <Link href={bHref("/inventory/pbf")} className="group">
             <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-purple-500 hover:shadow-md transition-all text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                 <Truck className="h-5 w-5" />
               </div>
               <p className="font-semibold text-xs text-slate-800">
-                {isPharmacy ? "Faktur PBF" : "Faktur Masuk"}
+                PBF &amp; Tagihan
               </p>
               <p className="text-[10px] text-slate-400 mt-0.5">
-                {isPharmacy ? "Input Batch & ED" : "Input Stok Grosir"}
+                Invoice &amp; Jatuh Tempo
               </p>
             </div>
           </Link>

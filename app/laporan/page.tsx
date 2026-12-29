@@ -54,7 +54,10 @@ type TabType = "SALES" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_RECON" | "JOURN
 export default function LaporanAkuntansiPage() {
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const canDeleteHistory =
+    user?.role === "OWNER" ||
+    user?.role === "KASIR" ||
+    user?.role === "MANAJER";
   const isPharmacy = activeBusiness?.type === "PHARMACY";
 
   // Data State
@@ -107,7 +110,7 @@ export default function LaporanAkuntansiPage() {
   }, [activeBusiness?.slug]);
 
   const handleDeleteSale = async (sale: PosSaleRecord) => {
-    if (!isOwner) return;
+    if (!canDeleteHistory) return;
     if (
       !confirm(
         `Hapus permanen transaksi "${sale.saleNumber}" (${formatRupiah(sale.totalAmount)})?\n\nStok batch FIFO akan otomatis dikembalikan dan jurnal transaksi akan dihapus.`
@@ -812,12 +815,12 @@ export default function LaporanAkuntansiPage() {
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
-                            {isOwner && (
+                            {canDeleteHistory && (
                               <button
                                 type="button"
                                 onClick={() => handleDeleteSale(sale)}
                                 className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors"
-                                title="Hapus transaksi (khusus Owner)"
+                                title="Hapus transaksi (stok FIFO dikembalikan)"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>

@@ -120,7 +120,10 @@ export default function PosOrderHistory({
   initialChannelFilter = "ALL",
 }: PosOrderHistoryProps) {
   const { user } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const canDeleteHistory =
+    user?.role === "OWNER" ||
+    user?.role === "KASIR" ||
+    user?.role === "MANAJER";
   const currentCashier = propCashier || user?.name || "Kasir Utama";
   // State
   const [posSales, setPosSales] = useState<PosSaleRecord[]>([]);
@@ -594,9 +597,9 @@ export default function PosOrderHistory({
     };
   };
 
-  // Owner-only delete handler for POS Sale & Online Order
+  // Delete handler for POS Sale & Online Order (Owner, Kasir, Manager scoped to branch)
   const handleDeleteOrder = async (order: UnifiedOrder) => {
-    if (!isOwner) return;
+    if (!canDeleteHistory) return;
     const isPOS = order.sourceType === "POS";
     const confirmMsg = isPOS
       ? `Hapus permanen transaksi POS "${order.orderNumber}" (${formatRupiah(order.totalAmount)})?\n\nStok batch FIFO akan otomatis dikembalikan dan jurnal transaksi akan dihapus.`
@@ -1361,14 +1364,14 @@ export default function PosOrderHistory({
                         </Button>
                       )}
 
-                      {isOwner && (
+                      {canDeleteHistory && (
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={isUpdating}
                           onClick={() => handleDeleteOrder(order)}
                           className="h-8 text-xs font-semibold border-rose-200 text-rose-700 hover:bg-rose-50 gap-1"
-                          title="Hapus permanen riwayat ini (khusus Owner)"
+                          title="Hapus permanen riwayat ini (stok FIFO otomatis dikembalikan untuk transaksi POS)"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-rose-600" />
                           <span>Hapus</span>
@@ -1448,9 +1451,23 @@ export default function PosOrderHistory({
                         )}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-slate-400 font-mono italic">
-                        Transaksi Kasir Offline Lunas
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap self-end sm:self-center">
+                        {onLoadOrderToPOS && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onLoadOrderToPOS(order)}
+                            className="h-8 text-xs font-bold border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 gap-1.5"
+                            title="Callback invoice ini ke kasir POS untuk menambah atau menghapus item lalu simpan ulang"
+                          >
+                            <Store className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Edit / Callback ke POS</span>
+                          </Button>
+                        )}
+                        <span className="text-[11px] text-slate-400 font-mono italic">
+                          Transaksi Kasir Offline Lunas
+                        </span>
+                      </div>
                     )}
                   </div>
                 </CardContent>

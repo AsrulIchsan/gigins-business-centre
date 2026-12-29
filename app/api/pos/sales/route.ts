@@ -240,9 +240,11 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    const isOwner = session.user.platformRole === "OWNER";
+    const allowedRoles = ["OWNER", "KASIR", "MANAGER", "MANAJER"];
+    if (!allowedRoles.includes(session.user.platformRole)) {
       return NextResponse.json(
-        { success: false, message: "Akses ditolak: hanya Owner yang dapat menghapus riwayat transaksi." },
+        { success: false, message: "Akses ditolak: Anda tidak memiliki izin menghapus riwayat transaksi." },
         { status: 403 }
       );
     }
@@ -274,6 +276,13 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, message: "Transaksi tidak ditemukan di database." },
         { status: 404 }
+      );
+    }
+
+    if (!isOwner && (!sale.business?.slug || !canAccessBusiness(session, sale.business.slug))) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: Anda hanya dapat menghapus transaksi pada unit bisnis Anda." },
+        { status: 403 }
       );
     }
 
@@ -358,7 +367,7 @@ export async function DELETE(request: NextRequest) {
         restoredStock: restoreStock,
         restoredBatches: result.restoredBatches,
       },
-      description: `Riwayat transaksi POS "${sale.saleNumber}" (Rp ${Number(sale.totalAmount).toLocaleString("id-ID")}) dihapus oleh Owner (${session.user.name})${result.restoredBatches > 0 ? ` — ${result.restoredBatches} batch stok dikembalikan` : ""}`,
+      description: `Riwayat transaksi POS "${sale.saleNumber}" (Rp ${Number(sale.totalAmount).toLocaleString("id-ID")}) dihapus oleh ${session.user.platformRole} (${session.user.name})${result.restoredBatches > 0 ? ` — ${result.restoredBatches} batch stok dikembalikan` : ""}`,
       ipAddress,
     }).catch(() => {});
 

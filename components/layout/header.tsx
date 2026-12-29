@@ -36,7 +36,44 @@ export function Header() {
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showBusinessMenu, setShowBusinessMenu] = useState(false);
+  const [pbfDueAlerts, setPbfDueAlerts] = useState<
+    Array<{
+      id: string;
+      invoiceNumber: string;
+      supplierName: string;
+      dueDate: string | null;
+      remainingAmount: number;
+      daysUntilDue: number | null;
+      urgency: "OVERDUE" | "TODAY" | "UPCOMING";
+    }>
+  >([]);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+
+  // Load real PBF due-date warning alerts (H-7 up to due date / overdue)
+  React.useEffect(() => {
+    let active = true;
+    const loadAlerts = () => {
+      const slug = activeBusiness?.slug || "apotik-tamansari";
+      fetch(`/api/inventory/pbf?businessSlug=${encodeURIComponent(slug)}&includePhoto=false`, {
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d?.success && Array.isArray(d.dueAlerts)) {
+            setPbfDueAlerts(d.dueAlerts);
+          }
+        })
+        .catch(() => {});
+    };
+    loadAlerts();
+    const interval = setInterval(loadAlerts, 5 * 60 * 1000);
+    window.addEventListener("pbf_updated", loadAlerts);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("pbf_updated", loadAlerts);
+    };
+  }, [activeBusiness?.slug]);
 
   // Global Keyboard Shortcut: F2 untuk fokus ke pencarian cepat
   React.useEffect(() => {
@@ -313,32 +350,98 @@ export function Header() {
           </div>
         </Link>
 
-        {/* Notifications Dropdown */}
+        {/* Notifications Dropdown (Real PBF H-7 Due-Date Warnings) */}
         <div className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
             className="relative p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+            title="Notifikasi Jatuh Tempo PBF"
           >
             <Bell className="h-5 w-5" />
-            <span className="absolute top-1 right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[9px] flex items-center justify-center font-bold">
-              {isPharmacy ? "3" : "1"}
-            </span>
+            {pbfDueAlerts.length > 0 && (
+              <span className="absolute top-1 right-1 min-w-4 h-4 px-1 bg-rose-500 text-white rounded-full text-[9px] flex items-center justify-center font-bold animate-pulse">
+                {pbfDueAlerts.length}
+              </span>
+            )}
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border p-3 z-50 animate-in fade-in-50">
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border p-3 z-50 animate-in fade-in-50">
               <div className="flex justify-between items-center mb-2 pb-2 border-b">
                 <span className="font-semibold text-xs text-slate-800">
                   Notifikasi {activeBusiness.name}
                 </span>
-                <Badge variant="destructive" className="text-[10px]">
-                  {isPharmacy ? "3 Peringatan" : "1 Peringatan"}
-                </Badge>
+                {pbfDueAlerts.length > 0 ? (
+                  <Badge variant="destructive" className="text-[10px]">
+                    {pbfDueAlerts.length} Jatuh Tempo PBF
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="text-[10px]">
+                    Aman
+                  </Badge>
+                )}
               </div>
-              <div className="space-y-2 text-xs">
-                <p className="text-xs text-slate-400 text-center py-4">
-                  Belum ada notifikasi baru.
-                </p>
+              <div className="space-y-2 text-xs max-h-72 overflow-y-auto">
+                {pbfDueAlerts.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">
+                    Tidak ada tagihan PBF mendekati jatuh tempo (H-7).
+                  </p>
+                ) : (
+                  pbfDueAlerts.map((alert) => {
+                    const isOverdue = alert.urgency === "OVERDUE";
+                    const isToday = alert.urgency === "TODAY";
+                    const label = isOverdue
+                      ? `Lewat ${Math.abs(alert.daysUntilDue || 0)} hari`
+                      : isToday
+                      ? "Jatuh Tempo Hari Ini!"
+                      : `H-${alert.daysUntilDue} hari`;
+                    const href = pathname?.startsWith("/b/")
+                      ? `/b/${activeBusiness.slug}/inventory/pbf`
+                      : "/inventory/pbf";
+                    return (
+                      <Link
+                        key={alert.id}
+                        href={href}
+                        onClick={() => setShowNotifications(false)}
+                        className={`block p-2.5 rounded-lg border transition-colors ${
+                          isOverdue || isToday
+                            ? "bg-rose-50 hover:bg-rose-100/80 border-rose-200"
+                            : "bg-amber-50 hover:bg-amber-100/80 border-amber-200"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle
+                            className={`h-4 w-4 shrink-0 mt-0.5 ${
+                              isOverdue || isToday ? "text-rose-600" : "text-amber-600"
+                            }`}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-bold text-slate-900 truncate text-[11px]">
+                                {alert.supplierName}
+                              </p>
+                              <span
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                  isOverdue || isToday
+                                    ? "bg-rose-600 text-white"
+                                    : "bg-amber-500 text-white"
+                                }`}
+                              >
+                                {label}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-600 mt-0.5">
+                              Inv: <span className="font-mono">{alert.invoiceNumber}</span> &bull;{" "}
+                              <strong className="text-slate-900">
+                                {formatRupiah(alert.remainingAmount)}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}

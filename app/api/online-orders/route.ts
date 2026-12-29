@@ -509,9 +509,11 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    const isOwner = session.user.platformRole === "OWNER";
+    const allowedRoles = ["OWNER", "KASIR", "MANAGER", "MANAJER"];
+    if (!allowedRoles.includes(session.user.platformRole)) {
       return NextResponse.json(
-        { success: false, message: "Akses ditolak: hanya Owner yang dapat menghapus riwayat pesanan." },
+        { success: false, message: "Akses ditolak: Anda tidak memiliki izin menghapus riwayat pesanan." },
         { status: 403 }
       );
     }
@@ -540,6 +542,13 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, message: "Pesanan tidak ditemukan di database." },
         { status: 404 }
+      );
+    }
+
+    if (!isOwner && (!existing.business?.slug || !canAccessBusiness(session, existing.business.slug))) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: Anda hanya dapat menghapus pesanan pada unit bisnis Anda." },
+        { status: 403 }
       );
     }
 
@@ -574,7 +583,7 @@ export async function DELETE(request: NextRequest) {
         totalAmount: Number(existing.totalAmount),
         itemCount: existing.items.length,
       },
-      description: `Riwayat pesanan online "${existing.orderNumber}" (Rp ${Number(existing.totalAmount).toLocaleString("id-ID")}) dihapus oleh Owner (${session.user.name})`,
+      description: `Riwayat pesanan online "${existing.orderNumber}" (Rp ${Number(existing.totalAmount).toLocaleString("id-ID")}) dihapus oleh ${session.user.platformRole} (${session.user.name})`,
       ipAddress,
     }).catch(() => {});
 

@@ -65,10 +65,8 @@ export function Sidebar() {
           title: "OPERASIONAL UTAMA",
           items: [
             { title: "Dashboard Overview", href: "/", icon: LayoutDashboard },
-            { title: "Kasir POS (Desktop)", href: "/pos", icon: ShoppingCart },
-            { title: "Riwayat Pesanan (POS & Online)", href: "/pos?tab=history", icon: Clock },
-            { title: "Kasir POS Mobile (HP)", href: "/pos/mobile", icon: Smartphone, badge: "HP/Cam", isMobileSpecial: true },
-            { title: "Retur Penjualan", href: "/pos/retur", icon: RotateCcw },
+            { title: "Kasir POS", href: "/pos", icon: ShoppingCart },
+            { title: "Riwayat Pesanan & Transaksi", href: "/online-orders", icon: Clock },
           ],
         },
         {
@@ -76,13 +74,7 @@ export function Sidebar() {
           items: [
             { title: "Master Data", href: "/master/obat", icon: Pill },
             { title: "Inventory", href: "/inventory/kartu-stok", icon: Boxes },
-          ],
-        },
-        {
-          title: "PEMBELIAN & PBF",
-          items: [
-            { title: "Pembelian", href: "/pembelian/po", icon: Truck },
-            { title: "PBF", href: "/pembelian/faktur", icon: ShoppingBag },
+            { title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck },
           ],
         },
         {
@@ -90,7 +82,6 @@ export function Sidebar() {
           items: [
             { title: "Member & Promo", href: "/crm/member", icon: Users },
             { title: "WhatsApp Marketing", href: "/crm/whatsapp", icon: MessageSquare, badge: "WA" },
-            { title: "Pesanan Online (Webstore/Klik)", href: "/online-orders", icon: Globe, badge: "3 Baru" },
             { title: "Webstore Publik (store.)", href: "/store", icon: Store, badge: "Online" },
           ],
         },
@@ -115,24 +106,16 @@ export function Sidebar() {
           title: isPlastic ? "OPERASIONAL TOKO PLASTIK" : "OPERASIONAL TOKO MAINAN",
           items: [
             { title: "Dashboard Overview", href: "/", icon: LayoutDashboard },
-            { title: isPlastic ? "Kasir POS Plastik (Desktop)" : "Kasir POS Mainan (Desktop)", href: "/pos", icon: ShoppingCart },
-            { title: "Riwayat Pesanan (POS & Online)", href: "/pos?tab=history", icon: Clock },
-            { title: "Kasir HP (Scan Barcode)", href: "/pos/mobile", icon: Smartphone, badge: "HP/Cam", isMobileSpecial: true },
-            { title: "Retur Penjualan", href: "/pos/retur", icon: RotateCcw },
+            { title: isPlastic ? "Kasir POS Plastik" : "Kasir POS Mainan", href: "/pos", icon: ShoppingCart },
+            { title: "Riwayat Pesanan & Transaksi", href: "/online-orders", icon: Clock },
           ],
         },
         {
-          title: isPlastic ? "KATALOG PLASTIK & GUDANG" : "KATALOG MAINAN & GUDANG",
+          title: "MASTER DATA & INVENTORY",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Tag },
             { title: "Inventory", href: "/inventory/kartu-stok", icon: Boxes },
-          ],
-        },
-        {
-          title: "PEMBELIAN & DISTRIBUTOR",
-          items: [
-            { title: "Pembelian", href: "/pembelian/po", icon: Truck },
-            { title: "PBF / Distributor", href: "/pembelian/faktur", icon: ShoppingBag },
+            { title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck },
           ],
         },
         {
@@ -247,10 +230,9 @@ export function Sidebar() {
                 );
                 const isSectionActive =
                   (item.href === "/laporan" && (cleanPath?.startsWith("/laporan") || cleanPath?.startsWith("/akuntansi"))) ||
-                  (item.href === "/inventory/kartu-stok" && cleanPath?.startsWith("/inventory/")) ||
-                  (item.href === "/master/obat" && cleanPath?.startsWith("/master/")) ||
-                  (item.href === "/pembelian/faktur" && (cleanPath?.startsWith("/pembelian/faktur") || cleanPath?.startsWith("/pembelian/mobile") || cleanPath?.startsWith("/pembelian/retur"))) ||
-                  (item.href === "/pembelian/po" && cleanPath?.startsWith("/pembelian/po"));
+                  (item.href === "/inventory/kartu-stok" && cleanPath?.startsWith("/inventory/") && !cleanPath?.startsWith("/inventory/pbf")) ||
+                  (item.href === "/inventory/pbf" && cleanPath?.startsWith("/inventory/pbf")) ||
+                  (item.href === "/master/obat" && cleanPath?.startsWith("/master/"));
                 const isActive = isExact || isSectionActive;
                 const Icon = item.icon;
                 return (

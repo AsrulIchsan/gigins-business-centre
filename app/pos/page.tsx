@@ -54,7 +54,6 @@ import {
 } from "@/lib/mock-data";
 import { formatRupiah, calculateSellPrice } from "@/lib/utils";
 import { printThermalReceipt, ThermalPaperWidth } from "@/lib/thermal-printer";
-import PosOrderHistory, { UnifiedOrder } from "@/components/pos/pos-order-history";
 import {
   playNewOrderChime,
   isAudioNotificationEnabled,
@@ -115,8 +114,13 @@ export default function PosPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<MockCustomer | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // POS Navigation: Layar Kasir vs Riwayat Pesanan (POS & Online)
-  const [activePosTab, setActivePosTab] = useState<"cashier" | "history">("cashier");
+  // Callback / Edit Existing POS Invoice state
+  const [editingSale, setEditingSale] = useState<{
+    id: string;
+    saleNumber: string;
+    originalTotal: number;
+  } | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [pendingOnlineCount, setPendingOnlineCount] = useState<number>(0);
   const [globalIncomingAlert, setGlobalIncomingAlert] = useState<any | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
@@ -151,16 +155,25 @@ export default function PosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBusiness?.slug]);
 
-  // Check URL query parameters (e.g. ?tab=history or ?fromOnlineOrder=...)
+  // Check URL query parameters (?editSale=... or ?fromOnlineOrder=...)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
-      const tabParam = urlParams.get("tab");
+      const editSale = urlParams.get("editSale");
       const fromOrder = urlParams.get("fromOnlineOrder") || urlParams.get("onlineOrderId");
-      if (tabParam === "history") {
-        setActivePosTab("history");
-      }
-      if (fromOrder) {
+      if (editSale) {
+        const slug = activeBusiness?.slug || "apotik-tamansari";
+        fetch(`/api/pos/sales?saleNumber=${encodeURIComponent(editSale)}&businessSlug=${encodeURIComponent(slug)}&_t=${Date.now()}`, {
+          cache: "no-store",
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.success && d.sale) {
+              handleLoadSaleForEdit(d.sale);
+            }
+          })
+          .catch(() => {});
+      } else if (fromOrder) {
         fetch(`/api/online-orders?orderNumber=${encodeURIComponent(fromOrder)}&_t=${Date.now()}`)
           .then((r) => r.json())
           .then((d) => {
@@ -171,6 +184,7 @@ export default function PosPage() {
           .catch(() => {});
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Real-time polling for incoming online orders & count (runs constantly even on cashier tab)
@@ -316,7 +330,65 @@ export default function PosPage() {
       }
     }
 
-    setActivePosTab("cashier");
+    setEditingSale(null);
+  };
+
+  // Load an existing POS Sale back into the cart for editing (add/remove items on same invoice)
+  const handleLoadSaleForEdit = (sale: any) => {
+    const newCartItems: CartItem[] = (sale.items || []).map((item: any) => {
+      const pName = item.name || item.productName || "Obat";
+      const matched = (products && products.length > 0 ? products : []).find(
+        (p) => p.id === item.productId || p.name.toLowerCase() === pName.toLowerCase()
+      );
+      const unitObj = matched?.units?.find(
+        (u) => u.unitName.toLowerCase() === String(item.unitName || "").toLowerCase()
+      );
+      const pQty = Number(item.qty || 1);
+      const pPrice = Number(item.sellPrice ?? item.price ?? unitObj?.sellPrice ?? 0);
+      return {
+        productId: matched?.id || item.productId || `prod-${Date.now()}`,
+        name: pName,
+        unitName: item.unitName || unitObj?.unitName || matched?.baseUnit || "Pcs",
+        conversionFactor: Number(unitObj?.conversionFactor || 1),
+        qty: pQty,
+        sellPrice: pPrice,
+        subtotal: pPrice * pQty,
+        isCompounding: Boolean(item.isCompounding),
+        selectedBatchNumber: item.batchNumber || matched?.batches?.[0]?.batchNumber || "-",
+        expiredDate: matched?.batches?.[0]?.expiredDate || "2027-12-31",
+      };
+    });
+
+    setCart(newCartItems);
+    if (sale.saleType === "PRESCRIPTION" || sale.saleType === "COMPOUNDING" || sale.saleType === "GENERAL") {
+      setSaleType(sale.saleType);
+    }
+    if (sale.prescriptionNumber) setPrescriptionNumber(sale.prescriptionNumber);
+    if (sale.compoundingFee !== undefined) setCompoundingFee(Number(sale.compoundingFee));
+    if (sale.embalaseFee !== undefined) setEmbalaseFee(Number(sale.embalaseFee));
+    if (sale.paymentMethod && ["CASH", "QRIS", "TF", "DEBIT", "SPLIT", "CREDIT"].includes(sale.paymentMethod)) {
+      setPaymentMethod(sale.paymentMethod);
+    }
+    if (sale.paymentNote) setPaymentNote(sale.paymentNote);
+    if (sale.cashGiven !== undefined) setCashGiven(Number(sale.cashGiven));
+    if (sale.customer) {
+      setSelectedCustomer({
+        id: sale.customer.id || `c-edit-${Date.now()}`,
+        name: sale.customer.name,
+        phone: sale.customer.phone || "-",
+        memberCode: sale.customer.memberCode || "-",
+        tier: (sale.customer.tier || "REGULAR") as MockCustomer["tier"],
+        points: 0,
+        discountPct: 0,
+      });
+    } else {
+      setSelectedCustomer(null);
+    }
+    setEditingSale({
+      id: sale.id,
+      saleNumber: sale.saleNumber,
+      originalTotal: Number(sale.totalAmount || 0),
+    });
   };
 
   // Owner Mode State (Owner can edit stock, prices, drug details, & input new drugs)
@@ -907,17 +979,24 @@ export default function PosPage() {
     if (e.key === "Enter") {
       e.preventDefault();
       if (filteredProducts.length > 0) {
-        addToCart(filteredProducts[0], 0);
+        const firstProd = filteredProducts[0];
+        const firstUnit = getUnitsForProduct(firstProd)[0];
+        addToCart(firstProd, firstUnit);
         setSearchQuery("");
+        searchInputRef.current?.focus();
       }
     }
   };
 
   const handleFinishPayment = async () => {
     setIsProcessing(true);
-    const saleNumber = `SL-${activeBusiness?.type === "PHARMACY" ? "TS" : "ML"}-${Date.now().toString().slice(-6)}`;
+    const isEditing = Boolean(editingSale);
+    const saleNumber = editingSale
+      ? editingSale.saleNumber
+      : `SL-${activeBusiness?.type === "PHARMACY" ? "TS" : activeBusiness?.type === "RETAIL_PLASTIC" ? "PL" : "ML"}-${Date.now().toString().slice(-6)}`;
     const effectiveNote = paymentNote || getDefaultNote(paymentMethod, selectedBank);
     const saleRecord = {
+      id: editingSale?.id,
       saleNumber,
       date: new Date(),
       saleType,
@@ -940,10 +1019,11 @@ export default function PosPage() {
     };
 
     try {
-      await fetch("/api/pos/checkout", {
-        method: "POST",
+      const res = await fetch("/api/pos/checkout", {
+        method: isEditing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(isEditing ? { editSaleId: editingSale!.id } : {}),
           saleNumber,
           businessId: activeBusiness?.id || "biz-apotik-tamansari",
           businessSlug: activeBusiness?.slug || "apotik-tamansari",
@@ -975,14 +1055,31 @@ export default function PosPage() {
           businessName: activeBusiness?.name || "Apotik Tamansari",
         }),
       });
-    } catch (err) {
-      console.warn("Checkout completed in local mode:", err);
-    } finally {
-      setIsProcessing(false);
-      setCompletedSale(saleRecord);
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan transaksi ke database.");
+        return;
+      }
+
+      // Refresh live product stock after deduction/edit
+      const slug = activeBusiness?.slug || "apotik-tamansari";
+      fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.success && Array.isArray(d.products)) setProducts(d.products);
+        })
+        .catch(() => {});
+
+      setCompletedSale({ ...saleRecord, id: json.data?.id || editingSale?.id });
       setIsReceiptOpen(true);
       setCart([]);
       setCashGiven(0);
+      setEditingSale(null);
+
+      // Clean URL query param if coming from ?editSale or ?fromOnlineOrder
+      if (typeof window !== "undefined" && window.location.search) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
 
       // Save to client localStorage backup for resilient real-time history
       if (typeof window !== "undefined") {
@@ -994,13 +1091,17 @@ export default function PosPage() {
           localStorage.setItem("last_pos_sale_sync", Date.now().toString());
         } catch {}
 
-        // Broadcast POS sale sync so order history gets live update immediately
         try {
           const ch = new BroadcastChannel("pos_sales_sync");
           ch.postMessage({ saleNumber, sale: saleRecord, timestamp: Date.now() });
           ch.close();
         } catch {}
       }
+    } catch (err) {
+      console.error("Checkout failed:", err);
+      alert("Terjadi kesalahan koneksi saat menyimpan transaksi.");
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -1076,53 +1177,30 @@ export default function PosPage() {
           )}
         </div>
 
-        {/* View Switcher: Kasir POS vs Riwayat Pesanan + Sound Bel */}
+        {/* Online Order Alert + Sound Toggle (Riwayat Pesanan dipindah ke menu /online-orders) */}
         <div className="flex items-center gap-1.5">
           {globalIncomingAlert && (
-            <button
-              onClick={() => {
-                setActivePosTab("history");
-                setGlobalIncomingAlert(null);
-              }}
-              className="bg-rose-500 text-white px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 animate-pulse shadow-xs"
-              title="Ada Pesanan Online Baru"
+            <a
+              href={`/b/${activeBusiness?.slug || "apotik-tamansari"}/online-orders`}
+              onClick={() => setGlobalIncomingAlert(null)}
+              className="bg-rose-500 text-white px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 animate-pulse shadow-xs"
+              title="Buka Riwayat Pesanan Online"
             >
               <Bell className="w-3.5 h-3.5 animate-bounce" />
-              <span>Pesanan Online Baru ({globalIncomingAlert.orderNumber})</span>
-            </button>
+              <span>Pesanan Baru ({globalIncomingAlert.orderNumber})</span>
+            </a>
           )}
 
-          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setActivePosTab("cashier")}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
-                activePosTab === "cashier"
-                  ? "bg-white text-emerald-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Kasir POS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActivePosTab("history")}
-              className={`relative px-2.5 py-1 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
-                activePosTab === "history"
-                  ? "bg-white text-emerald-800 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+          {pendingOnlineCount > 0 && !globalIncomingAlert && (
+            <a
+              href={`/b/${activeBusiness?.slug || "apotik-tamansari"}/online-orders`}
+              className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-rose-100"
+              title="Lihat pesanan online menunggu"
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>Riwayat</span>
-              {pendingOnlineCount > 0 && (
-                <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
-                  {pendingOnlineCount}
-                </span>
-              )}
-            </button>
-          </div>
+              <span>{pendingOnlineCount} Pesanan Pending</span>
+            </a>
+          )}
 
           <button
             type="button"
@@ -1222,50 +1300,71 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* 3. MAIN WORKSPACE: RIWAYAT PESANAN vs LAYAR KASIR */}
-      {activePosTab === "history" ? (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <PosOrderHistory
-            businessSlug={activeBusiness?.slug || "apotik-tamansari"}
-            businessName={activeBusiness?.name || "Apotik Tamansari"}
-            businessAddress={activeBusiness?.address || "Jl. Tamansari No. 45, Bandung"}
-            businessPhone={activeBusiness?.phone || "022-2501234"}
-            currentCashier={currentCashierName}
-            onSwitchToCashier={() => setActivePosTab("cashier")}
-            onLoadOrderToPOS={handleLoadOnlineOrderToCart}
-          />
-        </div>
-      ) : (
-        /* 2 COLUMNS (LEFT: SEARCH + CUSTOMER + FULL CATALOG, RIGHT: MONITOR + CART TABLE + TIGHT PAYMENT) */
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2">
-          {/* === KOLOM KIRI (6 COLS): ACTION BAR (SEARCH & PELANGGAN) + KATALOG OBAT === */}
-          <div className="lg:col-span-6 flex flex-col min-h-0 h-full gap-1.5">
-            {/* Top Action Bar: Barcode Search + Pelanggan CRM + Owner Add Drug */}
-            <div className="flex gap-1.5 items-center shrink-0">
-              <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-2 h-4 w-4 text-slate-400" />
-                <Input
-                  type="text"
-                  placeholder="Scan barcode [Enter] / cari obat..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleBarcodeSearchKeyDown}
-                  className="pl-8 bg-white h-8 text-xs font-medium"
-                  autoFocus
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+      {/* 3. MAIN WORKSPACE: ADD-ITEM SEARCH + CART TABLE (LEFT) + TOTAL & PAYMENT (RIGHT) */}
+      <div className="flex-1 min-h-0 flex flex-col gap-2">
+        {/* Edit Invoice Callback Banner */}
+        {editingSale && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Pencil className="h-4 w-4 text-amber-700 shrink-0" />
+              <span>
+                <strong>Mode Edit Invoice:</strong>{" "}
+                <span className="font-mono font-bold">{editingSale.saleNumber}</span> (sebelumnya{" "}
+                <strong>{formatRupiah(editingSale.originalTotal)}</strong>) — tambah/hapus item lalu klik{" "}
+                <strong>Simpan Perubahan Invoice</strong>. Stok lama otomatis disesuaikan.
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setEditingSale(null);
+                setCart([]);
+                setCashGiven(0);
+                if (typeof window !== "undefined" && window.location.search) {
+                  window.history.replaceState({}, "", window.location.pathname);
+                }
+              }}
+              className="h-7 text-xs font-bold border-amber-400 bg-white text-amber-900 hover:bg-amber-100"
+            >
+              Batal Edit
+            </Button>
+          </div>
+        )}
 
-              {/* Pelanggan / Member CRM Selector Inline */}
-              <div className="w-44 sm:w-52 shrink-0">
+        {/* Full-Width ADD ITEM Search Bar with Full Product Name Dropdown */}
+        <div className="relative shrink-0 z-20">
+          <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-emerald-600" />
+              <Input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Tambah item: ketik nama produk, SKU, atau scan barcode [Enter]..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={handleBarcodeSearchKeyDown}
+                className="pl-9 pr-8 bg-white h-10 text-sm font-medium border-emerald-300 focus-visible:ring-emerald-500 shadow-2xs"
+                autoFocus
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                  aria-label="Hapus pencarian"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-2 items-center shrink-0">
+              <div className="w-full sm:w-52">
                 <SearchableCombobox
                   iconType="user"
                   placeholder="Pelanggan Umum..."
@@ -1294,153 +1393,121 @@ export default function PosPage() {
                 <Button
                   type="button"
                   onClick={handleOpenAddDrugModal}
-                  className="h-8 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shrink-0 shadow-xs"
-                  title="Owner: Tambah Obat Baru"
+                  className="h-10 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shrink-0 shadow-xs"
+                  title="Owner: Tambah Produk Baru"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>+ Obat</span>
+                  <Plus className="h-4 w-4" />
+                  <span>Produk</span>
                 </Button>
               )}
             </div>
+          </div>
 
-            {/* Katalog Lengkap Obat (Full Height Scrollable Grid) */}
-            <div className="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-2 flex flex-col shadow-2xs overflow-hidden">
-              <div className="flex justify-between items-center mb-1.5 shrink-0">
-                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Pill className="h-3.5 w-3.5 text-emerald-600" />
-                  Katalog Obat & Pilihan Cepat
+          {/* Search Results Panel — Displays FULL Product Name (No Truncation) */}
+          {normalizedQuery.length > 0 && (
+            <div className="absolute left-0 right-0 mt-1 bg-white rounded-xl border border-emerald-200 shadow-2xl max-h-96 overflow-y-auto divide-y divide-slate-100 z-30">
+              <div className="px-3 py-1.5 bg-slate-50 text-[11px] font-semibold text-slate-500 flex justify-between items-center sticky top-0 border-b">
+                <span>
+                  Hasil pencarian untuk &ldquo;<strong className="text-slate-800">{searchQuery}</strong>&rdquo; ({filteredProducts.length} produk)
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">
-                  {filteredProducts.length} Produk
-                </span>
+                <span className="text-[10px] text-slate-400">Klik produk untuk langsung tambah ke keranjang</span>
               </div>
 
-              <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-1.5 pr-1">
-                {visibleProducts.map((product) => {
-                  const fifoBatch = product.batches?.[0];
-                  return (
-                    <div
-                      key={product.id}
-                      className="p-1.5 bg-slate-50 hover:bg-emerald-50/50 rounded-lg border border-slate-200 hover:border-emerald-400 transition-all flex flex-col justify-between shadow-2xs"
-                    >
-                      <div>
-                        <div className="flex justify-between items-start gap-1">
-                          <span className="text-[8px] text-slate-400 font-mono">
-                            {product.barcode}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            {product.isConsignment && (
-                              <Badge variant="purple" className="text-[7px] px-1 py-0">
-                                Konsinyasi
-                              </Badge>
-                            )}
-                            {isOwnerMode && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEditDrugModal(product);
-                                }}
-                                className="p-0.5 rounded text-amber-700 hover:bg-amber-100 transition-colors"
-                                title="Edit Stok & Batch"
-                              >
-                                <Pencil className="h-2.5 w-2.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <h3 className="font-semibold text-xs text-slate-800 line-clamp-1 leading-tight mt-0.5" title={product.name}>
-                          {product.name}
-                        </h3>
-                        <p className="text-[9px] text-slate-400 italic truncate">
-                          {product.genericName || product.category}
-                        </p>
-
-                        <div className="mt-0.5 flex items-center justify-between text-[9px]">
-                          <span className={`font-bold ${product.totalStock <= product.minStock ? "text-rose-600" : "text-emerald-700"}`}>
-                            Stok: {product.totalStock} {product.baseUnit}
-                          </span>
-                          {fifoBatch && (
-                            <span className="text-[8px] text-slate-400 font-mono truncate">
-                              B:{fifoBatch.batchNumber}
+              {filteredProducts.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  Produk tidak ditemukan.
+                </div>
+              ) : (
+                <>
+                  {visibleProducts.map((product) => {
+                    const productUnits = getUnitsForProduct(product);
+                    return (
+                      <div
+                        key={product.id}
+                        className="p-2.5 sm:p-3 hover:bg-emerald-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addToCart(product, productUnits[0]);
+                            setSearchQuery("");
+                            searchInputRef.current?.focus();
+                          }}
+                          className="text-left flex-1 min-w-0"
+                        >
+                          <p className="text-sm font-bold text-slate-900 whitespace-normal break-words leading-snug">
+                            {product.name}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[11px] text-slate-500">
+                            <span className="font-mono">{product.barcode || "-"}</span>
+                            <span>{product.category}</span>
+                            <span
+                              className={`font-bold ${
+                                product.totalStock <= product.minStock
+                                  ? "text-rose-600"
+                                  : "text-emerald-700"
+                              }`}
+                            >
+                              Stok: {product.totalStock} {product.baseUnit}
                             </span>
+                          </div>
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {productUnits.map((unit, uIdx) => (
+                            <button
+                              key={unit.id || uIdx}
+                              type="button"
+                              onClick={() => {
+                                addToCart(product, unit);
+                                setSearchQuery("");
+                                searchInputRef.current?.focus();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>{unit.unitName}</span>
+                              <span className="font-mono">{formatRupiah(unit.sellPrice)}</span>
+                            </button>
+                          ))}
+                          {isOwnerMode && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenEditDrugModal(product);
+                              }}
+                              className="p-1.5 rounded-lg text-amber-700 border border-amber-200 bg-amber-50 hover:bg-amber-100"
+                              title="Edit Stok & Harga"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
                           )}
                         </div>
                       </div>
-
-                      {/* Tombol Satuan yang langsung klik ke keranjang di sebelah kanan */}
-                      <div className="mt-1 pt-1 border-t border-slate-200/80 flex flex-wrap gap-1">
-                        {getUnitsForProduct(product).map((unit, uIdx) => (
-                          <button
-                            key={unit.id || uIdx}
-                            type="button"
-                            onClick={() => addToCart(product, unit)}
-                            className="flex-1 py-0.5 px-1 rounded bg-white hover:bg-emerald-600 hover:text-white border border-slate-200 text-slate-700 text-[9px] font-semibold transition-colors flex justify-between items-center shadow-2xs"
-                          >
-                            <span className="truncate">{unit.unitName}</span>
-                            <span className="font-bold ml-0.5">{formatRupiah(unit.sellPrice)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-                {filteredProducts.length > visibleCatalogCount && (
-                  <button
-                    type="button"
-                    onClick={() => setVisibleCatalogCount((c) => c + 60)}
-                    className="col-span-2 sm:col-span-3 py-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
-                  >
-                    Tampilkan 60 produk lagi ({filteredProducts.length - visibleCatalogCount} tersisa)
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* === KOLOM KANAN (6 COLS): TOTAL TAGIHAN + RINCIAN PENJUALAN + PANEL BAYAR RAPAT === */}
-          <div className="lg:col-span-6 flex flex-col min-h-0 h-full gap-1.5">
-            {/* ALFAMART STYLE DIGITAL REGISTER DISPLAY MONITOR (NOMINAL TOTAL TAGIHAN) */}
-            <div className="bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-1.5 shadow-xs shrink-0">
-              <div className="flex justify-between items-baseline">
-                <div className="flex items-center gap-2">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-emerald-400 font-bold">
-                    TOTAL TAGIHAN
-                  </span>
-                  {roundingAmount > 0 && (
-                    <span className="text-[9px] text-amber-400 font-mono bg-amber-950/80 border border-amber-800 px-1 py-0.2 rounded font-bold">
-                      Pembulatan (+Rp 500): +{formatRupiah(roundingAmount)}
-                    </span>
+                    );
+                  })}
+                  {filteredProducts.length > visibleCatalogCount && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCatalogCount((c) => c + 60)}
+                      className="w-full py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                    >
+                      Tampilkan 60 produk lagi ({filteredProducts.length - visibleCatalogCount} tersisa)
+                    </button>
                   )}
-                </div>
-                <span className="text-2xl sm:text-3xl font-mono font-black text-emerald-400 tracking-tight">
-                  {formatRupiah(finalTotal)}
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center pt-1 mt-0.5 border-t border-slate-800 text-xs font-mono">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[9px] uppercase font-mono text-slate-400 font-semibold">
-                    Diterima:
-                  </span>
-                  <span className="text-xs sm:text-sm font-mono font-bold text-sky-400">
-                    {formatRupiah(effectiveCashGiven)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[9px] uppercase font-mono text-slate-400 font-semibold">
-                    Kembalian:
-                  </span>
-                  <span className={`text-xs sm:text-sm font-mono font-black ${isCash && finalChange > 0 ? "text-amber-400" : "text-slate-400"}`}>
-                    {formatRupiah(isCash ? finalChange : 0)}
-                  </span>
-                </div>
-              </div>
+                </>
+              )}
             </div>
+          )}
+        </div>
 
-            {/* RINCIAN PENJUALAN (TEPAT DI BAWAH NOMINAL TOTAL TAGIHAN) */}
-            <Card className="flex-1 min-h-[90px] border-slate-200 bg-white shadow-2xs overflow-hidden flex flex-col">
+        {/* RESPONSIVE WORKSPACE: Cart on left (7 cols on desktop), Monitor + Payment on right (5 cols) */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+          {/* === KOLOM KIRI / RINCIAN PENJUALAN (Full width on mobile, 7 cols on desktop) === */}
+          <div className="lg:col-span-7 flex flex-col min-h-[260px] h-full">
+            {/* RINCIAN PENJUALAN */}
+            <Card className="flex-1 min-h-[220px] border-slate-200 bg-white shadow-2xs overflow-hidden flex flex-col">
               <CardHeader className="py-1 px-3 bg-slate-50 border-b flex flex-row items-center justify-between shrink-0">
                 <div className="flex items-center gap-1.5">
                   <Receipt className="h-3.5 w-3.5 text-emerald-600" />
@@ -1586,9 +1653,49 @@ export default function PosPage() {
                 </span>
               </div>
             </Card>
+          </div>
 
-            {/* PANEL PEMBAYARAN & TOMBOL SELESAI (PADAT, TANPA SPACE KOSONG & TIDAK LONCAT) */}
-            <div className="bg-white border border-slate-200 p-2 rounded-xl shadow-2xs shrink-0 space-y-1.5">
+          {/* === KOLOM KANAN / TOTAL TAGIHAN & PANEL BAYAR (Full width on mobile, 5 cols on desktop) === */}
+          <div className="lg:col-span-5 flex flex-col min-h-0 gap-2">
+            {/* DIGITAL REGISTER DISPLAY MONITOR (NOMINAL TOTAL TAGIHAN) */}
+            <div className="bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2.5 shadow-xs shrink-0">
+              <div className="flex justify-between items-baseline">
+                <div className="flex items-center gap-2">
+                  <span className="text-[9px] uppercase font-mono tracking-widest text-emerald-400 font-bold">
+                    TOTAL TAGIHAN
+                  </span>
+                  {roundingAmount > 0 && (
+                    <span className="text-[9px] text-amber-400 font-mono bg-amber-950/80 border border-amber-800 px-1 py-0.2 rounded font-bold">
+                      Pembulatan (+Rp 500): +{formatRupiah(roundingAmount)}
+                    </span>
+                  )}
+                </div>
+                <span className="text-2xl sm:text-3xl font-mono font-black text-emerald-400 tracking-tight">
+                  {formatRupiah(finalTotal)}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center pt-1 mt-1 border-t border-slate-800 text-xs font-mono">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[9px] uppercase font-mono text-slate-400 font-semibold">
+                    Diterima:
+                  </span>
+                  <span className="text-xs sm:text-sm font-mono font-bold text-sky-400">
+                    {formatRupiah(effectiveCashGiven)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[9px] uppercase font-mono text-slate-400 font-semibold">
+                    Kembalian:
+                  </span>
+                  <span className={`text-xs sm:text-sm font-mono font-black ${isCash && finalChange > 0 ? "text-amber-400" : "text-slate-400"}`}>
+                    {formatRupiah(isCash ? finalChange : 0)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs shrink-0 space-y-1.5">
               {/* Payment Methods Grid */}
               <div className="grid grid-cols-5 gap-1">
                 {[
@@ -1739,7 +1846,9 @@ export default function PosPage() {
                 ) : (
                   <>
                     <Printer className="w-4 h-4" />
-                    Selesaikan & Cetak Struk ({formatRupiah(finalTotal)})
+                    {editingSale
+                      ? `Simpan Perubahan Invoice (${formatRupiah(finalTotal)})`
+                      : `Selesaikan & Cetak Struk (${formatRupiah(finalTotal)})`}
                   </>
                 )}
               </Button>
@@ -1784,7 +1893,7 @@ export default function PosPage() {
             </div>
           </div>
         </div>
-      )}
+      </div>
 
       {/* RECEIPT MODAL & WHATSAPP SHARE */}
       {completedSale && (

@@ -3,10 +3,9 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, Smartphone, ShoppingBag } from "lucide-react";
+import { Boxes, ClipboardList, ShoppingBag, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBusinessStore } from "@/lib/business-store";
-import { Badge } from "@/components/ui/badge";
 
 export function InventoryNavTabs() {
   const pathname = usePathname();
@@ -22,10 +21,14 @@ export function InventoryNavTabs() {
       icon: Boxes,
     },
     {
-      title: isPharmacy ? "Stok Opname Mobile" : "Stok Opname Cepat (HP)",
+      title: "Stok Opname",
       href: "/inventory/opname",
-      icon: Smartphone,
-      badge: "HP",
+      icon: ClipboardList,
+    },
+    {
+      title: isPharmacy ? "PBF & Tagihan" : "PBF / Supplier & Tagihan",
+      href: "/inventory/pbf",
+      icon: Truck,
     },
     ...(isPharmacy
       ? [
@@ -71,11 +74,6 @@ export function InventoryNavTabs() {
               )}
             />
             <span>{tab.title}</span>
-            {tab.badge && (
-              <Badge variant="cyan" className="text-[9px] px-1.5 py-0 h-4">
-                {tab.badge}
-              </Badge>
-            )}
           </Link>
         );
       })}
