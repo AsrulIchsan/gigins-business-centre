@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -21,14 +21,10 @@ import {
   ExternalLink,
   ChevronRight,
   Heart,
-  Star,
+  Loader2,
 } from "lucide-react";
 import { useStore } from "@/lib/store-context";
-import {
-  STORE_PRODUCTS,
-  STORE_CATEGORIES,
-  StoreProduct,
-} from "@/lib/store-data";
+import { StoreProduct } from "@/lib/store-data";
 import { formatRupiah } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,31 +41,59 @@ import {
 export default function StoreHomePage() {
   const { addToCart, cartCount, cartTotal } = useStore();
 
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [categories, setCategories] = useState<Array<{ name: string; count: number }>>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [visibleCount, setVisibleCount] = useState<number>(36);
   const [selectedProductForModal, setSelectedProductForModal] =
     useState<StoreProduct | null>(null);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
-  // Filter products
+  useEffect(() => {
+    let active = true;
+    setLoadingProducts(true);
+    fetch("/api/store/products?businessSlug=apotik-tamansari", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.success && Array.isArray(d.products)) {
+          setProducts(d.products);
+          setCategories(Array.isArray(d.categories) ? d.categories : []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingProducts(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setVisibleCount(36);
+  }, [searchQuery, selectedCategory]);
+
+  // Filter products from live DB
   const filteredProducts = useMemo(() => {
-    return STORE_PRODUCTS.filter((prod) => {
-      // Category filter
-      if (selectedCategory !== "ALL" && prod.categoryKey !== selectedCategory) {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((prod) => {
+      if (selectedCategory !== "ALL" && prod.category !== selectedCategory) {
         return false;
       }
-      // Search filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = prod.name.toLowerCase().includes(q);
-        const matchesGeneric = prod.genericName.toLowerCase().includes(q);
-        const matchesCategory = prod.category.toLowerCase().includes(q);
-        const matchesIndication = prod.indication.toLowerCase().includes(q);
-        return matchesName || matchesGeneric || matchesCategory || matchesIndication;
+      if (q) {
+        return (
+          prod.name.toLowerCase().includes(q) ||
+          (prod.genericName || "").toLowerCase().includes(q) ||
+          prod.category.toLowerCase().includes(q)
+        );
       }
       return true;
     });
-  }, [searchQuery, selectedCategory]);
+  }, [products, searchQuery, selectedCategory]);
+
+  const visibleProducts = filteredProducts.slice(0, visibleCount);
 
   const handleAddToCart = (prod: StoreProduct) => {
     addToCart(prod, 1);
@@ -186,28 +210,45 @@ export default function StoreHomePage() {
           </div>
         </div>
 
-        {/* Category Pills Slider */}
+        {/* Category Pills Slider (Live from DB Categories) */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {STORE_CATEGORIES.map((cat) => {
-            const isActive = selectedCategory === cat.key;
+          <button
+            onClick={() => setSelectedCategory("ALL")}
+            className={`whitespace-nowrap px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 border ${
+              selectedCategory === "ALL"
+                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/30"
+                : "bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50"
+            }`}
+          >
+            <span>Semua Produk ({products.length})</span>
+          </button>
+          {categories.map((cat) => {
+            const isActive = selectedCategory === cat.name;
             return (
               <button
-                key={cat.key}
-                onClick={() => setSelectedCategory(cat.key)}
+                key={cat.name}
+                onClick={() => setSelectedCategory(cat.name)}
                 className={`whitespace-nowrap px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 border ${
                   isActive
                     ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/30"
                     : "bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50"
                 }`}
               >
-                <span>{cat.label}</span>
+                <span>
+                  {cat.name} ({cat.count})
+                </span>
               </button>
             );
           })}
         </div>
 
         {/* Product Grid */}
-        {filteredProducts.length === 0 ? (
+        {loadingProducts ? (
+          <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 flex flex-col items-center gap-2 text-xs text-slate-500">
+            <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+            <span>Memuat katalog produk terbaru dari Apotik Tamansari...</span>
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="p-12 text-center bg-white rounded-2xl border border-dashed border-slate-300">
             <Pill className="h-10 w-10 text-slate-300 mx-auto mb-2" />
             <p className="font-bold text-slate-700 text-sm">Obat yang Anda cari tidak ditemukan</p>
@@ -226,105 +267,115 @@ export default function StoreHomePage() {
             </a>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredProducts.map((prod) => {
-              const isAdded = justAddedId === prod.id;
-              return (
-                <div
-                  key={prod.id}
-                  className="group bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden"
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {visibleProducts.map((prod) => {
+                const isAdded = justAddedId === prod.id;
+                return (
+                  <div
+                    key={prod.id}
+                    className="group bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden"
+                  >
+                    {/* Top: Badges & Visual */}
+                    <div>
+                      <div className="p-4 pb-2">
+                        <div className="flex items-center justify-between gap-1 mb-2">
+                          {prod.prescriptionRequired ? (
+                            <Badge variant="destructive" className="text-[9px] py-0 px-1.5 font-bold">
+                              Resep Dokter
+                            </Badge>
+                          ) : (
+                            <Badge variant="cyan" className="text-[9px] py-0 px-1.5 font-bold">
+                              Tersedia
+                            </Badge>
+                          )}
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            Stok: {prod.stock}
+                          </span>
+                        </div>
+
+                        {/* Icon Banner */}
+                        <div className="h-24 rounded-xl bg-gradient-to-tr from-slate-50 to-emerald-50/60 border border-slate-100 flex items-center justify-center relative overflow-hidden group-hover:scale-[1.02] transition-transform">
+                          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-emerald-100 flex items-center justify-center text-emerald-600">
+                            <Pill className="h-6 w-6 rotate-45" />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Content */}
+                      <div className="p-4 pt-1 space-y-1">
+                        <p className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wider">
+                          {prod.category}
+                        </p>
+                        <h3 className="font-bold text-xs sm:text-sm text-slate-800 whitespace-normal break-words leading-snug group-hover:text-emerald-700 transition-colors">
+                          {prod.name}
+                        </h3>
+                        {prod.genericName && (
+                          <p className="text-[10px] text-slate-400 font-mono">
+                            {prod.genericName}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bottom: Price & Add to Cart */}
+                    <div className="p-4 pt-2 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-baseline justify-between">
+                        <div>
+                          <span className="text-xs text-slate-400 block text-[10px]">
+                            Harga / {prod.unit}
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-emerald-800">
+                            {formatRupiah(prod.price)}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setSelectedProductForModal(prod)}
+                          className="text-[11px] text-slate-400 hover:text-emerald-700 flex items-center gap-0.5"
+                        >
+                          <Eye className="h-3 w-3" /> Info
+                        </button>
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <Button
+                          size="sm"
+                          onClick={() => handleAddToCart(prod)}
+                          className={`flex-1 text-xs font-bold transition-all ${
+                            isAdded
+                              ? "bg-teal-600 hover:bg-teal-700 text-white"
+                              : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          }`}
+                        >
+                          {isAdded ? (
+                            <>
+                              <CheckCircle className="mr-1 h-3.5 w-3.5" /> Masuk Keranjang
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingCart className="mr-1 h-3.5 w-3.5" /> + Keranjang
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {filteredProducts.length > visibleCount && (
+              <div className="text-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setVisibleCount((c) => c + 36)}
+                  className="text-xs font-bold border-emerald-300 text-emerald-800 bg-white hover:bg-emerald-50 px-6"
                 >
-                  {/* Top: Badges & Visual */}
-                  <div>
-                    <div className="p-4 pb-2">
-                      <div className="flex items-center justify-between gap-1 mb-2">
-                        {prod.prescriptionRequired ? (
-                          <Badge variant="destructive" className="text-[9px] py-0 px-1.5 font-bold">
-                            Resep Dokter
-                          </Badge>
-                        ) : (
-                          <Badge variant="cyan" className="text-[9px] py-0 px-1.5 font-bold">
-                            Obat Bebas
-                          </Badge>
-                        )}
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          Stok: {prod.stock}
-                        </span>
-                      </div>
-
-                      {/* Icon Banner */}
-                      <div className="h-28 rounded-xl bg-gradient-to-tr from-slate-50 to-emerald-50/60 border border-slate-100 flex items-center justify-center relative overflow-hidden group-hover:scale-[1.02] transition-transform">
-                        <div className="w-14 h-14 rounded-2xl bg-white shadow-sm border border-emerald-100 flex items-center justify-center text-emerald-600">
-                          <Pill className="h-7 w-7 rotate-45" />
-                        </div>
-                        <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-white/80 backdrop-blur-xs px-1.5 py-0.5 rounded text-[10px] text-amber-600 font-bold">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          <span>{prod.rating}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Content */}
-                    <div className="p-4 pt-1 space-y-1">
-                      <p className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wider">
-                        {prod.category}
-                      </p>
-                      <h3 className="font-bold text-xs sm:text-sm text-slate-800 line-clamp-2 leading-snug group-hover:text-emerald-700 transition-colors">
-                        {prod.name}
-                      </h3>
-                      <p className="text-[11px] text-slate-500 font-mono italic truncate">
-                        {prod.genericName}
-                      </p>
-                      <p className="text-[11px] text-slate-600 line-clamp-2 pt-1 leading-relaxed">
-                        {prod.indication}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Bottom: Price & Add to Cart */}
-                  <div className="p-4 pt-2 border-t border-slate-100 space-y-2.5">
-                    <div className="flex items-baseline justify-between">
-                      <div>
-                        <span className="text-xs text-slate-400 block text-[10px]">
-                          Harga Resmi / {prod.unit}
-                        </span>
-                        <span className="text-sm sm:text-base font-extrabold text-emerald-800">
-                          {formatRupiah(prod.price)}
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => setSelectedProductForModal(prod)}
-                        className="text-[11px] text-slate-400 hover:text-emerald-700 flex items-center gap-0.5"
-                      >
-                        <Eye className="h-3 w-3" /> Info
-                      </button>
-                    </div>
-
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        onClick={() => handleAddToCart(prod)}
-                        className={`flex-1 text-xs font-bold transition-all ${
-                          isAdded
-                            ? "bg-teal-600 hover:bg-teal-700 text-white"
-                            : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                        }`}
-                      >
-                        {isAdded ? (
-                          <>
-                            <CheckCircle className="mr-1 h-3.5 w-3.5" /> Masuk Keranjang
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingCart className="mr-1 h-3.5 w-3.5" /> + Keranjang
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                  Tampilkan 36 produk lagi ({filteredProducts.length - visibleCount} tersisa)
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -349,17 +400,17 @@ export default function StoreHomePage() {
                 >
                   {selectedProductForModal.prescriptionRequired
                     ? "Wajib Resep Dokter"
-                    : "Obat Bebas Terdaftar"}
+                    : "Tersedia"}
                 </Badge>
                 <span className="text-[11px] text-slate-500 font-mono">
-                  BPOM: {selectedProductForModal.bpom}
+                  {selectedProductForModal.bpom}
                 </span>
               </div>
               <DialogTitle className="text-lg font-bold text-slate-900">
                 {selectedProductForModal.name}
               </DialogTitle>
               <DialogDescription className="text-xs font-mono text-emerald-700 font-medium">
-                Komposisi: {selectedProductForModal.genericName}
+                Kategori: {selectedProductForModal.category} &bull; Stok: {selectedProductForModal.stock} {selectedProductForModal.unit}
               </DialogDescription>
             </DialogHeader>
 
