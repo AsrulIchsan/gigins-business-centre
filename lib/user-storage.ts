@@ -190,95 +190,100 @@ export async function upsertDbUser(input: {
   }
 
   const platformRole = normalizePlatformRole(input.role);
+  // Hash password OUTSIDE database transaction to prevent transaction timeout on serverless
+  const precomputedHash =
+    trimmedPassword.length >= 8 ? await bcrypt.hash(trimmedPassword, 12) : null;
 
-  const user = await prisma.$transaction(async (tx) => {
-    let savedUser;
-    if (existing) {
-      const data: any = {
-        name: input.name.trim(),
-        email,
-        role: platformRole,
-        isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
-      };
-      if (trimmedPassword.length >= 8) {
-        data.hashedPassword = await bcrypt.hash(trimmedPassword, 12);
-      }
-      savedUser = await tx.user.update({
-        where: { id: existing.id },
-        data,
-      });
-    } else {
-      const hashedPassword = await bcrypt.hash(trimmedPassword, 12);
-      savedUser = await tx.user.create({
-        data: {
+  const savedUserId = await prisma.$transaction(
+    async (tx) => {
+      let savedUser;
+      if (existing) {
+        const data: any = {
           name: input.name.trim(),
           email,
-          hashedPassword,
           role: platformRole,
-          isActive: input.isActive !== undefined ? input.isActive : true,
-        },
-      });
-    }
-
-    if (Array.isArray(input.assignedBusinesses) && input.assignedBusinesses.length > 0) {
-      // Ensure each business exists & sync accesses
-      const targetBusinessIds: string[] = [];
-      for (const assignment of input.assignedBusinesses) {
-        const business = await tx.business.upsert({
-          where: { slug: assignment.slug },
-          update: {},
-          create: {
-            name: assignment.name || assignment.slug,
-            slug: assignment.slug,
-            type: (assignment.type || "PHARMACY") as BusinessType,
-            isActive: true,
-          },
+          isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
+        };
+        if (precomputedHash) {
+          data.hashedPassword = precomputedHash;
+        }
+        savedUser = await tx.user.update({
+          where: { id: existing.id },
+          data,
         });
-        targetBusinessIds.push(business.id);
-        const bizRole = normalizeBusinessRole(assignment.role);
-        const perms = mapPermissions(assignment.permissions, bizRole);
-
-        await tx.userBusinessAccess.upsert({
-          where: {
-            userId_businessId: {
-              userId: savedUser.id,
-              businessId: business.id,
-            },
-          },
-          update: {
-            role: bizRole,
-            permissions: perms,
-          },
-          create: {
-            userId: savedUser.id,
-            businessId: business.id,
-            role: bizRole,
-            permissions: perms,
+      } else {
+        savedUser = await tx.user.create({
+          data: {
+            name: input.name.trim(),
+            email,
+            hashedPassword: precomputedHash!,
+            role: platformRole,
+            isActive: input.isActive !== undefined ? input.isActive : true,
           },
         });
       }
 
-      // Remove unassigned businesses
-      await tx.userBusinessAccess.deleteMany({
-        where: {
-          userId: savedUser.id,
-          businessId: { notIn: targetBusinessIds },
-        },
-      });
-    }
+      if (Array.isArray(input.assignedBusinesses) && input.assignedBusinesses.length > 0) {
+        const targetBusinessIds: string[] = [];
+        for (const assignment of input.assignedBusinesses) {
+          const business = await tx.business.upsert({
+            where: { slug: assignment.slug },
+            update: {},
+            create: {
+              name: assignment.name || assignment.slug,
+              slug: assignment.slug,
+              type: (assignment.type || "PHARMACY") as BusinessType,
+              isActive: true,
+            },
+          });
+          targetBusinessIds.push(business.id);
+          const bizRole = normalizeBusinessRole(assignment.role);
+          const perms = mapPermissions(assignment.permissions, bizRole);
 
-    return tx.user.findUnique({
-      where: { id: savedUser.id },
-      include: {
-        businessAccesses: { include: { business: true } },
-        loginHistories: {
-          where: { status: "SUCCESS" },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { createdAt: true },
-        },
+          await tx.userBusinessAccess.upsert({
+            where: {
+              userId_businessId: {
+                userId: savedUser.id,
+                businessId: business.id,
+              },
+            },
+            update: {
+              role: bizRole,
+              permissions: perms,
+            },
+            create: {
+              userId: savedUser.id,
+              businessId: business.id,
+              role: bizRole,
+              permissions: perms,
+            },
+          });
+        }
+
+        await tx.userBusinessAccess.deleteMany({
+          where: {
+            userId: savedUser.id,
+            businessId: { notIn: targetBusinessIds },
+          },
+        });
+      }
+
+      return savedUser.id;
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
+
+  const user = await prisma.user.findUnique({
+    where: { id: savedUserId },
+    include: {
+      businessAccesses: { include: { business: true } },
+      loginHistories: {
+        where: { status: "SUCCESS" },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { createdAt: true },
       },
-    });
+    },
   });
 
   return mapDbUserToSafeRecord(user);

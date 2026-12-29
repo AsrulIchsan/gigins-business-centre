@@ -313,7 +313,7 @@ export async function POST(request: NextRequest) {
       }
 
       return product;
-    });
+    }, { maxWait: 10000, timeout: 15000 });
 
     await logActivity({
       userId: session.user.id,
@@ -477,7 +477,7 @@ export async function PUT(request: NextRequest) {
           }
         }
       }
-    });
+    }, { maxWait: 10000, timeout: 15000 });
 
     await logActivity({
       userId: session.user.id,

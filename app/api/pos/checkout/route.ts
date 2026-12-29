@@ -469,7 +469,7 @@ export async function POST(request: NextRequest) {
         totalCOGS,
         finalTotal,
       };
-    });
+    }, { maxWait: 10000, timeout: 15000 });
 
     await logActivity({
       userId: session.user.id,
