@@ -70,10 +70,9 @@ export function Sidebar() {
           ],
         },
         {
-          title: "MASTER DATA & INVENTORY",
+          title: "MASTER DATA DAN PBF",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Pill },
-            { title: "Inventory", href: "/inventory/kartu-stok", icon: Boxes },
             { title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck },
           ],
         },
@@ -111,10 +110,9 @@ export function Sidebar() {
           ],
         },
         {
-          title: "MASTER DATA & INVENTORY",
+          title: "MASTER DATA DAN PBF",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Tag },
-            { title: "Inventory", href: "/inventory/kartu-stok", icon: Boxes },
             { title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck },
           ],
         },
@@ -230,9 +228,8 @@ export function Sidebar() {
                 );
                 const isSectionActive =
                   (item.href === "/laporan" && (cleanPath?.startsWith("/laporan") || cleanPath?.startsWith("/akuntansi"))) ||
-                  (item.href === "/inventory/kartu-stok" && cleanPath?.startsWith("/inventory/") && !cleanPath?.startsWith("/inventory/pbf")) ||
                   (item.href === "/inventory/pbf" && cleanPath?.startsWith("/inventory/pbf")) ||
-                  (item.href === "/master/obat" && cleanPath?.startsWith("/master/"));
+                  (item.href === "/master/obat" && (cleanPath?.startsWith("/master/") || (cleanPath?.startsWith("/inventory/") && !cleanPath?.startsWith("/inventory/pbf"))));
                 const isActive = isExact || isSectionActive;
                 const Icon = item.icon;
                 return (

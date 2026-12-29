@@ -246,10 +246,10 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <Link
-              href={bHref("/inventory/kartu-stok")}
+              href={bHref("/master/obat")}
               className="text-[11px] text-indigo-600 font-semibold hover:underline flex items-center justify-between"
             >
-              <span>{isPharmacy ? "Kartu Stok & Batch FIFO" : "Stok Fisik Rak Toko"}</span>
+              <span>Kelola Harga, HPP &amp; Stok</span>
               <ArrowUpRight className="h-3 w-3" />
             </Link>
           </CardContent>
@@ -274,13 +274,13 @@ export default function DashboardPage() {
             </div>
           </Link>
 
-          <Link href={bHref("/inventory/opname")} className="group">
+          <Link href={bHref("/master/obat")} className="group">
             <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                <Smartphone className="h-5 w-5" />
+                <Boxes className="h-5 w-5" />
               </div>
-              <p className="font-semibold text-xs text-slate-800">Stok Opname</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Cek Fisik Stok</p>
+              <p className="font-semibold text-xs text-slate-800">Master Data</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Harga, HPP &amp; Stok</p>
             </div>
           </Link>
 

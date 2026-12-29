@@ -60,7 +60,7 @@ const updateProductSchema = z.object({
     genericName: z.string().trim().max(200).optional(),
     category: z.string().trim().max(120).optional(),
     barcode: z.string().trim().max(80).optional(),
-    totalStock: z.number().nonnegative().max(10000000).optional(),
+    totalStock: z.number().min(-100000).max(10000000).optional(),
     sellPrice: z.number().nonnegative().max(1000000000).optional(),
     buyPrice: z.number().nonnegative().max(1000000000).optional(),
     units: z.array(unitInputSchema).max(20).optional(),
@@ -488,14 +488,44 @@ export async function PUT(request: NextRequest) {
     }
 
     await prisma.$transaction(async (tx) => {
-      if (newData.name || newData.genericName) {
+      const updateProductData: Record<string, any> = {};
+      if (newData.name) updateProductData.name = newData.name;
+      if (newData.genericName !== undefined) updateProductData.genericName = newData.genericName;
+      if (newData.category && newData.category.trim()) {
+        const catName = newData.category.trim();
+        let cat = await tx.productCategory.findFirst({
+          where: { businessId: product.businessId, name: catName },
+        });
+        if (!cat) {
+          cat = await tx.productCategory.create({
+            data: { businessId: product.businessId, name: catName, createdById: session.user.id },
+          });
+        }
+        updateProductData.categoryId = cat.id;
+      }
+      if (Object.keys(updateProductData).length > 0) {
         await tx.product.update({
           where: { id: product.id },
-          data: {
-            ...(newData.name ? { name: newData.name } : {}),
-            ...(newData.genericName !== undefined ? { genericName: newData.genericName } : {}),
-          },
+          data: updateProductData,
         });
+      }
+
+      if (newData.barcode !== undefined && newData.barcode.trim()) {
+        const bcVal = newData.barcode.trim();
+        const existingBc = await tx.productBarcode.findUnique({ where: { barcode: bcVal } });
+        const ownBc = await tx.productBarcode.findFirst({ where: { productId: product.id } });
+        const baseUnitId =
+          product.productUnits.find((pu) => pu.isBaseUnit)?.unitId ||
+          product.productUnits[0]?.unitId;
+        if (!existingBc) {
+          if (ownBc) {
+            await tx.productBarcode.update({ where: { id: ownBc.id }, data: { barcode: bcVal } });
+          } else if (baseUnitId) {
+            await tx.productBarcode.create({
+              data: { productId: product.id, barcode: bcVal, unitId: baseUnitId },
+            });
+          }
+        }
       }
 
       if (newData.units && newData.units.length > 0) {
@@ -508,6 +538,7 @@ export async function PUT(request: NextRequest) {
           const existingPu = product.productUnits.find((pu) => pu.unitId === unit.id);
           if (existingPu) {
             const oldSell = Number(existingPu.sellPrice);
+            const oldBuy = Number(existingPu.buyPrice);
             await tx.productUnit.update({
               where: { id: existingPu.id },
               data: {
@@ -516,6 +547,13 @@ export async function PUT(request: NextRequest) {
                 conversionFactor: u.conversionFactor || existingPu.conversionFactor,
               },
             });
+            // Keep base batch buyPrice synced with updated HPP for single-batch stock valuation accuracy
+            if (Math.abs(oldBuy - u.buyPrice) > 0.01 && existingPu.isBaseUnit && product.productBatches.length > 0) {
+              await tx.productBatch.updateMany({
+                where: { productId: product.id, productUnitId: existingPu.id },
+                data: { buyPrice: u.buyPrice },
+              });
+            }
             if (Math.abs(oldSell - u.sellPrice) > 0.01) {
               await tx.priceHistory.create({
                 data: {
@@ -525,7 +563,7 @@ export async function PUT(request: NextRequest) {
                   oldSellPrice: oldSell,
                   newSellPrice: u.sellPrice,
                   changedById: session.user.id,
-                  reason: reason || "Update harga dari POS",
+                  reason: reason || "Update harga dari Master Data",
                 },
               });
             }
@@ -568,6 +606,58 @@ export async function PUT(request: NextRequest) {
               },
             });
           }
+        }
+      } else if (newData.totalStock !== undefined) {
+        const basePu = product.productUnits.find((pu) => pu.isBaseUnit) || product.productUnits[0];
+        const currentTotal = product.productBatches.reduce((sum, b) => sum + Number(b.quantity), 0);
+        const diff = newData.totalStock - currentTotal;
+        if (basePu && Math.abs(diff) > 0.0001) {
+          const buyRef = newData.units?.[0]?.buyPrice ?? Number(basePu.buyPrice);
+          let targetBatchId: string | null = null;
+          if (product.productBatches.length === 1) {
+            const updatedBatch = await tx.productBatch.update({
+              where: { id: product.productBatches[0].id },
+              data: { quantity: newData.totalStock, buyPrice: buyRef },
+            });
+            targetBatchId = updatedBatch.id;
+          } else if (product.productBatches.length > 1) {
+            const first = product.productBatches[0];
+            const updatedBatch = await tx.productBatch.update({
+              where: { id: first.id },
+              data: { quantity: Math.max(0, Number(first.quantity) + diff), buyPrice: buyRef },
+            });
+            targetBatchId = updatedBatch.id;
+          } else {
+            const createdBatch = await tx.productBatch.create({
+              data: {
+                businessId: product.businessId,
+                productId: product.id,
+                productUnitId: basePu.id,
+                batchNumber: `ADJ-${Date.now().toString().slice(-6)}`,
+                expiredDate: new Date("2027-12-31"),
+                quantity: newData.totalStock,
+                buyPrice: buyRef,
+              },
+            });
+            targetBatchId = createdBatch.id;
+          }
+
+          await tx.stockCard.create({
+            data: {
+              businessId: product.businessId,
+              productId: product.id,
+              batchId: targetBatchId,
+              transactionType: StockTransactionType.OPNAME,
+              transactionRef: `EDIT-${Date.now().toString().slice(-6)}`,
+              quantityIn: diff > 0 ? diff : 0,
+              quantityOut: diff < 0 ? Math.abs(diff) : 0,
+              balanceBefore: currentTotal,
+              balanceAfter: newData.totalStock,
+              unitId: basePu.unitId,
+              notes: reason || "Edit stok dari Master Data",
+              createdById: session.user.id,
+            },
+          });
         }
       }
     }, { maxWait: 10000, timeout: 15000 });

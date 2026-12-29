@@ -16,29 +16,15 @@ export function InventoryNavTabs() {
 
   const tabs = [
     {
-      title: isPharmacy ? "Kartu Stok & FIFO Batch" : "Kartu Stok & Rak Toko",
-      href: "/inventory/kartu-stok",
+      title: "Master Data (Harga, HPP & Stok)",
+      href: "/master/obat",
       icon: Boxes,
-    },
-    {
-      title: "Stok Opname",
-      href: "/inventory/opname",
-      icon: ClipboardList,
     },
     {
       title: isPharmacy ? "PBF & Tagihan" : "PBF / Supplier & Tagihan",
       href: "/inventory/pbf",
       icon: Truck,
     },
-    ...(isPharmacy
-      ? [
-          {
-            title: "Obat Konsinyasi & Bagi Hasil",
-            href: "/inventory/konsinyasi",
-            icon: ShoppingBag,
-          },
-        ]
-      : []),
   ];
 
   return (

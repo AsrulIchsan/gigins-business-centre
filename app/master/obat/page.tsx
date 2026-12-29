@@ -1,29 +1,26 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
-  Pill,
+  Boxes,
   Plus,
   Search,
-  Edit,
-  History,
-  Layers,
-  Percent,
+  Pencil,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  Save,
   TrendingUp,
-  Boxes,
-  Clock,
-  ArrowRight,
-  ShieldCheck,
 } from "lucide-react";
-import { INITIAL_PRODUCTS, MockProduct } from "@/lib/mock-data";
-import { useMasterDataStore } from "@/lib/master-data-store";
+import { MockProduct } from "@/lib/mock-data";
 import { useBusinessStore } from "@/lib/business-store";
-import { formatRupiah, calculateSellPrice, calculateMarginPercentage } from "@/lib/utils";
+import { useAuth } from "@/lib/use-auth";
+import { formatRupiah, calculateMarginPercentage } from "@/lib/utils";
+import { InventoryNavTabs } from "@/components/inventory/inventory-nav-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { SearchableCombobox } from "@/components/ui/searchable-combobox";
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -33,362 +30,491 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-export default function MasterObatPage() {
-  const { categories, addCategory } = useMasterDataStore();
+export default function MasterDataPage() {
   const { activeBusiness } = useBusinessStore();
-  const [products, setProducts] = useState<MockProduct[]>(INITIAL_PRODUCTS);
+  const { user } = useAuth();
+  const slug = activeBusiness?.slug || "apotik-tamansari";
+  const isPharmacy = activeBusiness?.type === "PHARMACY";
+  const canEdit =
+    user?.role === "OWNER" ||
+    user?.role === "MANAJER" ||
+    user?.role === "ADMIN" ||
+    user?.role === "APOTEKER";
+  const canViewHpp = canEdit;
+
+  const [products, setProducts] = useState<MockProduct[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [stockFilter, setStockFilter] = useState<"ALL" | "LOW" | "NEG">("ALL");
   const [visibleCount, setVisibleCount] = useState(100);
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
-  const [selectedProduct, setSelectedProduct] = useState<MockProduct | null>(null);
+
+  // Unified Edit Modal (Harga Jual Rp, HPP Rp, % Keuntungan Otomatis, Stok)
+  const [editingProduct, setEditingProduct] = useState<MockProduct | null>(null);
+  const [editUnitIndex, setEditUnitIndex] = useState(0);
+  const [editName, setEditName] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editBarcode, setEditBarcode] = useState("");
+  const [editHpp, setEditHpp] = useState<number>(0);
+  const [editSellPrice, setEditSellPrice] = useState<number>(0);
+  const [editStock, setEditStock] = useState<number>(0);
+  const [editReason, setEditReason] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Add Product Modal (HPP Rp + Harga Jual Rp -> % Keuntungan otomatis)
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newCategory, setNewCategory] = useState("");
+  const [newBarcode, setNewBarcode] = useState("");
+  const [newBaseUnit, setNewBaseUnit] = useState("Pcs");
+  const [newHpp, setNewHpp] = useState<number>(0);
+  const [newSellPrice, setNewSellPrice] = useState<number>(0);
+  const [newStock, setNewStock] = useState<number>(0);
+  const [isSavingNew, setIsSavingNew] = useState(false);
+
+  const loadProducts = async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.products)) {
+        setProducts(data.products);
+      }
+    } catch (err) {
+      console.error("Gagal memuat master data:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const slug = activeBusiness?.slug || "apotik-tamansari";
-    setIsLoadingProducts(true);
-    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.success && Array.isArray(data.products)) {
-          setProducts(data.products);
-        }
-      })
-      .catch(() => {})
-      .finally(() => setIsLoadingProducts(false));
-  }, [activeBusiness?.slug]);
+    loadProducts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
 
   useEffect(() => {
     setVisibleCount(100);
-  }, [search]);
+  }, [search, categoryFilter, stockFilter]);
 
-  // Edit Margin / Price Modal
-  const [isPriceModalOpen, setIsPriceModalOpen] = useState(false);
-  const [targetUnitIndex, setTargetUnitIndex] = useState(0);
-  const [newMarginPct, setNewMarginPct] = useState<number>(25);
-  const [newSellPrice, setNewSellPrice] = useState<number>(0);
-  const [priceChangeReason, setPriceChangeReason] = useState("");
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
+  }, [products]);
 
-  // Add Product Modal
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newGenericName, setNewGenericName] = useState("");
-  const [newCategory, setNewCategory] = useState("Analgesik & Antipiretik");
-  const [newDrugClass, setNewDrugClass] = useState("OBAT_BEBAS");
-  const [newBarcode, setNewBarcode] = useState("");
-  const [newRack, setNewRack] = useState("Rak A-01");
-  const [newBaseUnit, setNewBaseUnit] = useState("Tablet");
-  const [newHpp, setNewHpp] = useState(1000);
-  const [newMargin, setNewMargin] = useState(25);
-  const [newStock, setNewStock] = useState(100);
-  const [newMinStock, setNewMinStock] = useState(2);
-
-  const handleSaveNewProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName) return;
-    if (newCategory) addCategory(newCategory);
-    const sellPrice = Math.round(newHpp * (1 + newMargin / 100));
-    const newProd: MockProduct = {
-      id: `prod-${Date.now()}`,
-      name: newName,
-      genericName: newGenericName || newName,
-      category: newCategory,
-      barcode: newBarcode || `899${Date.now().toString().slice(-9)}`,
-      isConsignment: false,
-      supplierName: "PBF Rekanan Apotek",
-      minStock: newMinStock,
-      maxStock: newStock * 3,
-      baseUnit: newBaseUnit,
-      units: [
-        {
-          id: `u-${Date.now()}`,
-          unitName: newBaseUnit,
-          conversionFactor: 1,
-          buyPrice: newHpp,
-          sellPrice: sellPrice,
-          isBaseUnit: true,
-        },
-      ],
-      batches: [
-        {
-          id: `bch-${Date.now()}`,
-          batchNumber: `BCH-${Date.now().toString().slice(-6)}`,
-          expiredDate: "2027-12-31",
-          quantity: newStock,
-          buyPrice: newHpp,
-        },
-      ],
-      totalStock: newStock,
-      defaultMarginPct: newMargin,
-    };
-    setProducts([newProd, ...products]);
-
-    // Push to Centralized Audit Log
-    fetch("/api/audit-logs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actionType: "ACTIVITY",
-        module: "PRODUCT",
-        action: "CREATE",
-        entityId: newProd.id,
-        entityName: newName,
-        description: `Penambahan master obat baru "${newName}" (Kategori: ${newCategory}, Satuan: ${newBaseUnit}, Stok awal: ${newStock}, Harga Jual: Rp ${sellPrice.toLocaleString("id-ID")})`,
-        newData: { name: newName, totalStock: newStock, sellPrice, buyPrice: newHpp },
-      }),
-    }).catch((err) => console.warn("Failed to push audit log:", err));
-    setIsAddModalOpen(false);
-    setNewName("");
-    setNewGenericName("");
-    setNewBarcode("");
-    alert(`Produk "${newName}" berhasil ditambahkan ke katalog master dengan harga jual Rp ${sellPrice.toLocaleString("id-ID")}!`);
-  };
-
-  // Price Change History Log (real data only)
-  const [priceLogs, setPriceLogs] = useState<any[]>([]);
-
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-
-  const q = search.trim().toLowerCase();
-  const filtered = q
-    ? products.filter(
-        (p) =>
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (categoryFilter !== "ALL" && p.category !== categoryFilter) return false;
+      if (stockFilter === "LOW" && p.totalStock > p.minStock) return false;
+      if (stockFilter === "NEG" && p.totalStock >= 0) return false;
+      if (q) {
+        return (
           p.name.toLowerCase().includes(q) ||
           (p.genericName || "").toLowerCase().includes(q) ||
           (p.barcode || "").toLowerCase().includes(q) ||
           (p.category || "").toLowerCase().includes(q)
-      )
-    : products;
+        );
+      }
+      return true;
+    });
+  }, [products, search, categoryFilter, stockFilter]);
+
   const visibleRows = filtered.slice(0, visibleCount);
 
-  const openPriceModal = (product: MockProduct, unitIdx = 0) => {
-    setSelectedProduct(product);
-    setTargetUnitIndex(unitIdx);
-    const unit = product.units[unitIdx];
-    const margin = calculateMarginPercentage(unit.buyPrice, unit.sellPrice);
-    setNewMarginPct(margin);
-    setNewSellPrice(unit.sellPrice);
-    setPriceChangeReason("");
-    setIsPriceModalOpen(true);
+  const stats = useMemo(() => {
+    const totalSku = products.length;
+    const lowCount = products.filter((p) => p.totalStock <= p.minStock).length;
+    const negCount = products.filter((p) => p.totalStock < 0).length;
+    const totalAsset = products.reduce((sum, p) => {
+      const unitBuy = p.units[0]?.buyPrice || 0;
+      return sum + p.totalStock * unitBuy;
+    }, 0);
+    return { totalSku, lowCount, negCount, totalAsset };
+  }, [products]);
+
+  const openEditModal = (product: MockProduct) => {
+    const u = product.units[0];
+    setEditingProduct(product);
+    setEditUnitIndex(0);
+    setEditName(product.name);
+    setEditCategory(product.category || "Umum");
+    setEditBarcode(product.barcode || "");
+    setEditHpp(u ? Number(u.buyPrice || 0) : 0);
+    setEditSellPrice(u ? Number(u.sellPrice || 0) : 0);
+    setEditStock(Number(product.totalStock || 0));
+    setEditReason("");
   };
 
-  const handleMarginChange = (margin: number) => {
-    setNewMarginPct(margin);
-    if (selectedProduct) {
-      const buyPrice = selectedProduct.units[targetUnitIndex].buyPrice;
-      setNewSellPrice(calculateSellPrice(buyPrice, margin));
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    if (!editName.trim()) {
+      alert("Nama produk wajib diisi.");
+      return;
     }
-  };
 
-  const handleSellPriceChange = (price: number) => {
-    setNewSellPrice(price);
-    if (selectedProduct) {
-      const buyPrice = selectedProduct.units[targetUnitIndex].buyPrice;
-      setNewMarginPct(calculateMarginPercentage(buyPrice, price));
-    }
-  };
+    setIsSavingEdit(true);
+    try {
+      const targetUnit = editingProduct.units[editUnitIndex] || {
+        id: undefined,
+        unitName: editingProduct.baseUnit || "Pcs",
+        conversionFactor: 1,
+        isBaseUnit: true,
+        buyPrice: editHpp,
+        sellPrice: editSellPrice,
+      };
+      const updatedUnits = editingProduct.units.map((u, i) =>
+        i === editUnitIndex
+          ? {
+              unitName: u.unitName,
+              conversionFactor: Number(u.conversionFactor || 1),
+              isBaseUnit: Boolean(u.isBaseUnit),
+              buyPrice: Number(editHpp || 0),
+              sellPrice: Number(editSellPrice || 0),
+            }
+          : {
+              unitName: u.unitName,
+              conversionFactor: Number(u.conversionFactor || 1),
+              isBaseUnit: Boolean(u.isBaseUnit),
+              buyPrice: Number(u.buyPrice || 0),
+              sellPrice: Number(u.sellPrice || 0),
+            }
+      );
 
-  const savePriceChange = () => {
-    if (!selectedProduct) return;
-
-    const oldPrice = selectedProduct.units[targetUnitIndex].sellPrice;
-    const buyPrice = selectedProduct.units[targetUnitIndex].buyPrice;
-    const oldMargin = calculateMarginPercentage(buyPrice, oldPrice);
-
-    // Update product state
-    const updatedProducts = products.map((p) => {
-      if (p.id === selectedProduct.id) {
-        const updatedUnits = [...p.units];
-        updatedUnits[targetUnitIndex] = {
-          ...updatedUnits[targetUnitIndex],
-          sellPrice: newSellPrice,
-        };
-        return { ...p, units: updatedUnits };
+      const res = await fetch("/api/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: slug,
+          productId: editingProduct.id,
+          productName: editName.trim(),
+          oldData: {
+            name: editingProduct.name,
+            category: editingProduct.category,
+            barcode: editingProduct.barcode,
+            totalStock: editingProduct.totalStock,
+            buyPrice: targetUnit.buyPrice,
+            sellPrice: targetUnit.sellPrice,
+          },
+          newData: {
+            name: editName.trim(),
+            category: editCategory.trim() || "Umum",
+            barcode: editBarcode.trim(),
+            totalStock: Number(editStock),
+            units: updatedUnits.length > 0 ? updatedUnits : [
+              {
+                unitName: targetUnit.unitName,
+                conversionFactor: 1,
+                isBaseUnit: true,
+                buyPrice: Number(editHpp || 0),
+                sellPrice: Number(editSellPrice || 0),
+              },
+            ],
+          },
+          reason: editReason.trim() || "Perubahan harga/HPP/stok via Master Data",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan perubahan produk.");
+        return;
       }
-      return p;
-    });
 
-    setProducts(updatedProducts);
-
-    // Append to audit log
-    const newLog = {
-      date: new Date().toLocaleString("id-ID"),
-      product: selectedProduct.name,
-      unit: selectedProduct.units[targetUnitIndex].unitName,
-      oldPrice,
-      newPrice: newSellPrice,
-      oldMargin,
-      newMargin: newMarginPct,
-      user: "apt. Nurul Aulia, S.Farm (Apoteker)",
-      reason: priceChangeReason || "Penyesuaian margin berkala",
-    };
-
-    setPriceLogs([newLog, ...priceLogs]);
-
-    // Push to Centralized Audit Log
-    fetch("/api/audit-logs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actionType: "ACTIVITY",
-        module: "PRODUCT",
-        action: "UPDATE",
-        entityId: selectedProduct.id,
-        entityName: selectedProduct.name,
-        description: `Perubahan harga jual obat "${selectedProduct.name}" (${selectedProduct.units[targetUnitIndex].unitName}): Rp ${oldPrice.toLocaleString("id-ID")} -> Rp ${newSellPrice.toLocaleString("id-ID")}. Alasan: ${priceChangeReason || "Penyesuaian margin berkala"}`,
-        oldData: { sellPrice: oldPrice, margin: oldMargin },
-        newData: { sellPrice: newSellPrice, margin: newMarginPct, reason: priceChangeReason },
-      }),
-    }).catch((err) => console.warn("Failed to push audit log:", err));
-    setIsPriceModalOpen(false);
+      setEditingProduct(null);
+      await loadProducts();
+    } catch {
+      alert("Terjadi kesalahan saat menyimpan perubahan.");
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
+
+  const handleSaveNew = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) {
+      alert("Nama produk wajib diisi.");
+      return;
+    }
+
+    setIsSavingNew(true);
+    try {
+      const res = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: slug,
+          name: newName.trim(),
+          genericName: "",
+          category: newCategory.trim() || "Umum",
+          barcode: newBarcode.trim() || undefined,
+          baseUnit: newBaseUnit.trim() || "Pcs",
+          buyPrice: Number(newHpp || 0),
+          sellPrice: Number(newSellPrice || 0),
+          initialStock: Number(newStock || 0),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menambah produk baru.");
+        return;
+      }
+      setIsAddOpen(false);
+      setNewName("");
+      setNewCategory("");
+      setNewBarcode("");
+      setNewBaseUnit("Pcs");
+      setNewHpp(0);
+      setNewSellPrice(0);
+      setNewStock(0);
+      await loadProducts();
+    } catch {
+      alert("Terjadi kesalahan saat menambah produk.");
+    } finally {
+      setIsSavingNew(false);
+    }
+  };
+
+  const editProfitRp = editSellPrice - editHpp;
+  const editProfitPct = editHpp > 0 ? calculateMarginPercentage(editHpp, editSellPrice) : 0;
+
+  const newProfitRp = newSellPrice - newHpp;
+  const newProfitPct = newHpp > 0 ? calculateMarginPercentage(newHpp, newSellPrice) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-4 rounded-xl border shadow-xs">
         <div>
-          <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <Pill className="h-5 w-5 text-emerald-600" />
-            Master Data Obat & Konversi Satuan Bertingkat
+          <h1 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
+            <Boxes className={`h-5 w-5 ${isPharmacy ? "text-emerald-600" : "text-amber-600"}`} />
+            Master Data — Harga Jual, HPP &amp; Stok
           </h1>
-          <p className="text-xs text-slate-500">
-            Kelola katalog obat, satuan bertingkat (Box &rarr; Strip &rarr; Tablet), margin HPP, dan flag konsinyasi.
+          <p className="text-xs text-slate-500 mt-0.5">
+            Ubah nama, kategori, stok, harga beli (HPP), dan harga jual (Rp). Persen keuntungan dihitung otomatis dari selisih harga jual &amp; HPP.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsHistoryOpen(true)}
-            className="text-xs"
-          >
-            <History className="mr-1.5 h-4 w-4 text-slate-500" />
-            Log Riwayat Perubahan Harga
-          </Button>
+        {canEdit && (
           <Button
             size="sm"
-            onClick={() => setIsAddModalOpen(true)}
-            className="text-xs bg-emerald-600 hover:bg-emerald-700 font-bold"
+            onClick={() => setIsAddOpen(true)}
+            className={`text-xs font-bold text-white ${
+              isPharmacy ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
+            }`}
           >
             <Plus className="mr-1.5 h-4 w-4" />
-            Tambah Obat Baru
+            Tambah Produk Baru
           </Button>
-        </div>
+        )}
       </div>
 
-      {/* Search and Filters */}
-      <div className="flex gap-3">
+      {/* Unified Section Tabs: Master Data | PBF & Tagihan */}
+      <InventoryNavTabs />
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Card className="bg-white border-slate-200">
+          <CardHeader className="p-3.5">
+            <CardDescription className="text-[11px]">Total SKU</CardDescription>
+            <CardTitle className="text-lg sm:text-xl font-bold text-slate-900">
+              {stats.totalSku.toLocaleString("id-ID")}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="bg-amber-50/40 border-amber-200">
+          <CardHeader className="p-3.5">
+            <CardDescription className="text-[11px] text-amber-800">Stok Menipis (&lt;3)</CardDescription>
+            <CardTitle className="text-lg sm:text-xl font-bold text-amber-900">
+              {stats.lowCount.toLocaleString("id-ID")}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="bg-rose-50/40 border-rose-200">
+          <CardHeader className="p-3.5">
+            <CardDescription className="text-[11px] text-rose-800">Stok Negatif</CardDescription>
+            <CardTitle className="text-lg sm:text-xl font-bold text-rose-900">
+              {stats.negCount.toLocaleString("id-ID")}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="bg-emerald-50/40 border-emerald-200">
+          <CardHeader className="p-3.5">
+            <CardDescription className="text-[11px] text-emerald-800">Nilai Modal Stok</CardDescription>
+            <CardTitle className="text-base sm:text-lg font-bold font-mono text-emerald-900">
+              {canViewHpp ? formatRupiah(stats.totalAsset) : "—"}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {/* Search & Filters */}
+      <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
-            placeholder="Cari berdasarkan nama obat, zat aktif, atau barcode..."
+            placeholder="Cari nama produk, SKU / barcode, atau kategori..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 bg-white"
+            className="pl-9 bg-white text-xs h-9"
           />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
+        >
+          <option value="ALL">Semua Kategori ({categories.length})</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <div className="flex gap-1">
+          {[
+            { key: "ALL", label: "Semua" },
+            { key: "LOW", label: "Menipis" },
+            { key: "NEG", label: "Negatif" },
+          ].map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setStockFilter(f.key as typeof stockFilter)}
+              className={`px-3 h-9 rounded-lg text-xs font-semibold border transition-colors ${
+                stockFilter === f.key
+                  ? "bg-slate-800 text-white border-slate-800"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Products Table */}
       <div className="bg-white rounded-xl border shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
-              <tr>
-                <th className="p-3">Obat & Zat Aktif</th>
-                <th className="p-3">Kategori</th>
-                <th className="p-3">Barcode</th>
-                <th className="p-3">Satuan Bertingkat (Konversi)</th>
-                <th className="p-3">HPP & Harga Jual</th>
-                <th className="p-3">Total Stok</th>
-                <th className="p-3">Supplier / Konsinyasi</th>
-                <th className="p-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y text-slate-700">
-              {visibleRows.map((product) => (
-                <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3 font-semibold text-slate-800">
-                    <div>{product.name}</div>
-                    <div className="text-[10px] text-slate-400 font-normal italic">
-                      {product.genericName}
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <Badge variant="secondary" className="text-[10px]">
-                      {product.category}
-                    </Badge>
-                  </td>
-                  <td className="p-3 font-mono text-[11px] text-slate-500">
-                    {product.barcode}
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-col gap-1">
-                      {product.units.map((u, i) => (
-                        <div key={i} className="text-[11px] flex items-center gap-1.5">
-                          <span className="font-bold text-slate-700">{u.unitName}</span>
-                          <span className="text-[10px] text-slate-400">
-                            (x{u.conversionFactor} {product.baseUnit})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-col gap-1">
-                      {product.units.map((u, i) => {
-                        const margin = calculateMarginPercentage(u.buyPrice, u.sellPrice);
-                        return (
-                          <div key={i} className="text-[11px] flex items-center justify-between gap-3">
-                            <span className="text-slate-400">
-                              HPP: {formatRupiah(u.buyPrice)} &rarr;{" "}
-                              <b className="text-emerald-700">{formatRupiah(u.sellPrice)}</b>
-                            </span>
-                            <Badge variant="success" className="text-[9px] px-1 py-0">
-                              +{margin}%
-                            </Badge>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <div className="font-bold text-slate-800">
-                      {product.totalStock} {product.baseUnit}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Min: {product.minStock} | Max: {product.maxStock}
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    {product.isConsignment ? (
-                      <Badge variant="purple" className="text-[10px]">
-                        Konsinyasi: {product.supplierName}
-                      </Badge>
-                    ) : (
-                      <span className="text-slate-500">{product.supplierName}</span>
-                    )}
-                  </td>
-                  <td className="p-3 text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openPriceModal(product, 0)}
-                      className="text-xs h-7 px-2 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                    >
-                      <Percent className="h-3.5 w-3.5 mr-1" />
-                      Ubah Margin
-                    </Button>
-                  </td>
+        {isLoading ? (
+          <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+            Memuat katalog produk dari Neon Postgres...
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[760px]">
+              <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
+                <tr>
+                  <th className="p-3">Produk &amp; SKU</th>
+                  <th className="p-3">Kategori</th>
+                  <th className="p-3">Satuan</th>
+                  {canViewHpp && <th className="p-3 text-right">HPP (Rp)</th>}
+                  <th className="p-3 text-right">Harga Jual (Rp)</th>
+                  {canViewHpp && <th className="p-3 text-right">Keuntungan</th>}
+                  <th className="p-3 text-right">Stok</th>
+                  {canEdit && <th className="p-3 text-right">Aksi</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y text-slate-700">
+                {visibleRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={canEdit ? 8 : 6} className="p-8 text-center text-slate-400">
+                      Produk tidak ditemukan.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleRows.map((product) => {
+                    const u = product.units[0];
+                    const buy = u ? Number(u.buyPrice || 0) : 0;
+                    const sell = u ? Number(u.sellPrice || 0) : 0;
+                    const profitRp = sell - buy;
+                    const profitPct = buy > 0 ? calculateMarginPercentage(buy, sell) : 0;
+                    const isLow = product.totalStock <= product.minStock;
+                    const isNeg = product.totalStock < 0;
+
+                    return (
+                      <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-900 whitespace-normal break-words max-w-xs">
+                            {product.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                            {product.barcode || "-"}
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {product.category}
+                          </Badge>
+                        </td>
+                        <td className="p-3 font-medium text-slate-700">
+                          {product.units.map((un) => un.unitName).join(", ") || product.baseUnit}
+                        </td>
+                        {canViewHpp && (
+                          <td className="p-3 text-right font-mono text-slate-600 whitespace-nowrap">
+                            {formatRupiah(buy)}
+                          </td>
+                        )}
+                        <td className="p-3 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
+                          {formatRupiah(sell)}
+                        </td>
+                        {canViewHpp && (
+                          <td className="p-3 text-right whitespace-nowrap">
+                            <span
+                              className={`inline-block font-mono text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                                profitRp < 0
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-emerald-50 text-emerald-700"
+                              }`}
+                            >
+                              {profitPct}% ({formatRupiah(profitRp)})
+                            </span>
+                          </td>
+                        )}
+                        <td className="p-3 text-right whitespace-nowrap">
+                          <span
+                            className={`font-bold font-mono ${
+                              isNeg
+                                ? "text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded"
+                                : isLow
+                                ? "text-amber-700"
+                                : "text-slate-900"
+                            }`}
+                          >
+                            {product.totalStock}
+                          </span>{" "}
+                          <span className="text-[10px] text-slate-400">{product.baseUnit}</span>
+                        </td>
+                        {canEdit && (
+                          <td className="p-3 text-right whitespace-nowrap">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEditModal(product)}
+                              className="h-7 px-2.5 text-xs font-semibold border-emerald-300 text-emerald-800 hover:bg-emerald-50 gap-1"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Edit
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-3 border-t bg-slate-50 text-xs text-slate-600">
           <span>
-            {isLoadingProducts
-              ? "Memuat katalog produk dari database..."
+            {isLoading
+              ? "Memuat katalog..."
               : `Menampilkan ${visibleRows.length} dari ${filtered.length} produk (total ${products.length})`}
           </span>
           {filtered.length > visibleCount && (
@@ -405,318 +531,314 @@ export default function MasterObatPage() {
         </div>
       </div>
 
-      {/* MODAL: PENGATURAN MARGIN & UBAH HARGA JUAL OTOMATIS */}
-      {selectedProduct && (
-        <Dialog open={isPriceModalOpen} onOpenChange={setIsPriceModalOpen}>
-          <DialogContent onClose={() => setIsPriceModalOpen(false)} className="max-w-md">
+      {/* UNIFIED EDIT MODAL: Harga Jual (Rp), HPP (Rp), % Keuntungan Otomatis & Stok */}
+      {editingProduct && (
+        <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
+          <DialogContent onClose={() => setEditingProduct(null)} className="max-w-lg max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <TrendingUp className="h-5 w-5 text-emerald-600" />
-                Kalkulasi Harga Jual & Margin
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Pencil className="h-4 w-4 text-emerald-600" />
+                Edit Produk — Harga, HPP &amp; Stok
               </DialogTitle>
-              <DialogDescription>
-                {selectedProduct.name} &bull; Satuan: {selectedProduct.units[targetUnitIndex].unitName}
+              <DialogDescription className="text-xs">
+                Masukkan HPP dan Harga Jual dalam Rupiah. Persentase keuntungan dihitung otomatis dari keduanya.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 text-xs">
-              {/* Select Unit Tab */}
-              <div className="flex gap-2 border-b pb-2">
-                {selectedProduct.units.map((u, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setTargetUnitIndex(idx);
-                      const margin = calculateMarginPercentage(u.buyPrice, u.sellPrice);
-                      setNewMarginPct(margin);
-                      setNewSellPrice(u.sellPrice);
-                    }}
-                    className={`px-3 py-1 rounded text-xs font-semibold ${
-                      targetUnitIndex === idx
-                        ? "bg-emerald-600 text-white"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {u.unitName}
-                  </button>
-                ))}
-              </div>
-
-              {/* HPP (Fixed cost base from Purchase / PBF) */}
-              <div className="p-3 bg-slate-50 rounded-xl border flex justify-between items-center">
-                <span className="text-slate-600 font-medium">HPP Beli Terakhir (PBF):</span>
-                <span className="text-sm font-bold text-slate-800">
-                  {formatRupiah(selectedProduct.units[targetUnitIndex].buyPrice)}
-                </span>
-              </div>
-
-              {/* Auto margin calculator */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Margin Keuntungan (%):
-                  </label>
-                  <Input
-                    type="number"
-                    value={newMarginPct}
-                    onChange={(e) => handleMarginChange(Number(e.target.value))}
-                    className="h-10 text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Harga Jual Hasil Kalkulasi (Rp):
-                  </label>
-                  <Input
-                    type="number"
-                    value={newSellPrice}
-                    onChange={(e) => handleSellPriceChange(Number(e.target.value))}
-                    className="h-10 text-sm font-bold text-emerald-700"
-                  />
-                </div>
-              </div>
-
-              {/* Margin Shortcuts */}
+            <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
-                <p className="text-[11px] text-slate-500 mb-1">Pilihan Cepat Standar Margin Apotek:</p>
-                <div className="flex gap-1.5">
-                  {[15, 20, 25, 30, 35, 50].map((m) => (
+                <label className="font-semibold text-slate-700 block mb-1">Nama Produk *</label>
+                <Input required value={editName} onChange={(e) => setEditName(e.target.value)} />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Kategori</label>
+                  <Input
+                    list="master-cat-list"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                  />
+                  <datalist id="master-cat-list">
+                    {categories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">SKU / Barcode</label>
+                  <Input
+                    value={editBarcode}
+                    onChange={(e) => setEditBarcode(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Unit switcher if product has >1 unit in DB */}
+              {editingProduct.units.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {editingProduct.units.map((u, idx) => (
                     <button
-                      key={m}
-                      onClick={() => handleMarginChange(m)}
-                      className="flex-1 py-1 bg-slate-100 hover:bg-emerald-100 rounded text-[11px] font-semibold text-slate-700 hover:text-emerald-800 transition-colors"
+                      key={u.id || idx}
+                      type="button"
+                      onClick={() => {
+                        setEditUnitIndex(idx);
+                        setEditHpp(Number(u.buyPrice || 0));
+                        setEditSellPrice(Number(u.sellPrice || 0));
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                        editUnitIndex === idx
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-slate-50 text-slate-600 border-slate-200"
+                      }`}
                     >
-                      {m}%
+                      Satuan: {u.unitName}
                     </button>
                   ))}
                 </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    Harga Beli / HPP (Rp)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editHpp}
+                    onChange={(e) => setEditHpp(Number(e.target.value) || 0)}
+                    className="font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    Harga Jual (Rp)
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={editSellPrice}
+                    onChange={(e) => setEditSellPrice(Number(e.target.value) || 0)}
+                    className="font-mono font-bold text-emerald-800 border-emerald-300"
+                  />
+                </div>
               </div>
 
-              {/* Reason for change (Mandatory for audit trail) */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  Alasan Perubahan Harga (Wajib Log Audit):
-                </label>
-                <Input
-                  placeholder="Misal: Kenaikan harga faktur PBF / HET regulasi..."
-                  value={priceChangeReason}
-                  onChange={(e) => setPriceChangeReason(e.target.value)}
-                  className="h-8"
-                />
+              {/* Auto-calculated profit margin display */}
+              <div
+                className={`p-3 rounded-xl border flex items-center justify-between ${
+                  editProfitRp < 0
+                    ? "bg-rose-50 border-rose-200 text-rose-800"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 shrink-0" />
+                  <div>
+                    <span className="text-[10px] uppercase font-bold block">
+                      Keuntungan Otomatis (dari Harga Jual &amp; HPP)
+                    </span>
+                    <span className="font-mono font-bold text-sm">
+                      Laba: {formatRupiah(editProfitRp)}
+                    </span>
+                  </div>
+                </div>
+                <span className="text-lg font-black font-mono">
+                  {editHpp > 0 ? `${editProfitPct}%` : "—"}
+                </span>
               </div>
-            </div>
 
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsPriceModalOpen(false)}>
-                Batal
-              </Button>
-              <Button onClick={savePriceChange} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
-                Simpan & Rekam Log Riwayat
-              </Button>
-            </DialogFooter>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    Stok ({editingProduct.baseUnit})
+                  </label>
+                  <Input
+                    type="number"
+                    step="1"
+                    value={editStock}
+                    onChange={(e) => setEditStock(Number(e.target.value))}
+                    className="font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    Alasan Perubahan (Opsional)
+                  </label>
+                  <Input
+                    placeholder="Mis. Koreksi stok opname / kenaikan PBF"
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <DialogFooter className="pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingProduct(null)}
+                  disabled={isSavingEdit}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  {isSavingEdit ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                      Menyimpan...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4 mr-1.5" />
+                      Simpan Perubahan
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
           </DialogContent>
         </Dialog>
       )}
 
-      {/* MODAL: LOG RIWAYAT PERUBAHAN HARGA */}
-      <Dialog open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-        <DialogContent onClose={() => setIsHistoryOpen(false)} className="max-w-2xl">
+      {/* ADD NEW PRODUCT MODAL */}
+      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+        <DialogContent onClose={() => setIsAddOpen(false)} className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <History className="h-5 w-5 text-slate-700" />
-              Log Riwayat Perubahan Harga Jual & Margin
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Plus className="h-4 w-4 text-emerald-600" />
+              Tambah Produk Baru
             </DialogTitle>
-            <DialogDescription>
-              Catatan audit trail lengkap siapa yang mengubah harga, kapan, dan alasannya.
+            <DialogDescription className="text-xs">
+              Data langsung tersimpan ke database Neon Postgres. Persen keuntungan dihitung otomatis dari HPP dan Harga Jual.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 max-h-96 overflow-y-auto">
-            {priceLogs.map((log, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 border rounded-xl space-y-1 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-slate-800">{log.product} ({log.unit})</span>
-                  <span className="text-[10px] text-slate-400 font-mono">{log.date}</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-600">
-                  <span className="line-through text-slate-400">{formatRupiah(log.oldPrice)} ({log.oldMargin}%)</span>
-                  <ArrowRight className="h-3 w-3 text-emerald-600" />
-                  <span className="font-bold text-emerald-700">{formatRupiah(log.newPrice)} ({log.newMargin}%)</span>
-                </div>
-                <div className="text-[11px] text-slate-500 pt-1 border-t flex justify-between">
-                  <span>Alasan: <i>&ldquo;{log.reason}&rdquo;</i></span>
-                  <span className="font-medium text-slate-700">&bull; Oleh: {log.user}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-      {/* MODAL: TAMBAH OBAT BARU */}
-      <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-        <DialogContent onClose={() => setIsAddModalOpen(false)} className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="h-5 w-5 text-emerald-600" />
-              Tambah Produk / Obat Baru
-            </DialogTitle>
-            <DialogDescription>
-              Input nama produk, satuan bertingkat, HPP, margin target, dan stok awal.
-            </DialogDescription>
-          </DialogHeader>
+          <form onSubmit={handleSaveNew} className="space-y-3 text-xs">
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Nama Produk *</label>
+              <Input required value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
 
-          <form onSubmit={handleSaveNewProduct} className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <label className="font-semibold block mb-1 text-slate-700">Nama Obat / Produk *</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Kategori</label>
                 <Input
-                  required
-                  placeholder="Contoh: Amoxicillin 500mg Kapsul"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Zat Aktif / Komposisi</label>
-                <Input
-                  placeholder="Contoh: Amoxicillin Trihydrate"
-                  value={newGenericName}
-                  onChange={(e) => setNewGenericName(e.target.value)}
-                  className="bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Golongan Obat</label>
-                <select
-                  value={newDrugClass}
-                  onChange={(e) => setNewDrugClass(e.target.value)}
-                  className="w-full h-9 rounded-md border border-slate-200 px-3 bg-white text-xs"
-                >
-                  <option value="OBAT_BEBAS">Obat Bebas (Hijau)</option>
-                  <option value="OBAT_BEBAS_TERBATAS">Obat Bebas Terbatas (Biru)</option>
-                  <option value="OBAT_KERAS">Obat Keras (Merah / K)</option>
-                  <option value="ALKES">Alat Kesehatan & Medis</option>
-                  <option value="SUPLEMEN">Vitamin & Suplemen</option>
-                  <option value="MAINAN">Mainan / Non-Obat</option>
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold block text-slate-700">Kategori Obat</label>
-                  <span className="text-[10px] text-slate-400">Pilih / Ketik Baru</span>
-                </div>
-                <SearchableCombobox
-                  iconType="tag"
-                  placeholder="-- Pilih atau cari kategori --"
-                  searchPlaceholder="Cari atau ketik kategori baru..."
-                  emptyText="Kategori belum ada di daftar"
-                  addNewButtonText="Tambah Kategori Baru"
-                  onAddNew={(q) => {
-                    const added = addCategory(q);
-                    setNewCategory(added);
-                  }}
+                  list="master-cat-list-new"
                   value={newCategory}
-                  onChange={(val) => setNewCategory(val)}
-                  options={categories.map((cat) => ({
-                    value: cat,
-                    label: cat,
-                  }))}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  placeholder="Umum"
                 />
+                <datalist id="master-cat-list-new">
+                  {categories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </div>
-
               <div>
-                <label className="font-semibold block mb-1 text-slate-700">Kode Barcode</label>
+                <label className="font-semibold text-slate-700 block mb-1">SKU / Barcode</label>
                 <Input
-                  placeholder="Scan atau kosongkan"
                   value={newBarcode}
                   onChange={(e) => setNewBarcode(e.target.value)}
-                  className="bg-white"
+                  placeholder="Opsional"
+                  className="font-mono"
                 />
               </div>
-
               <div>
-                <label className="font-semibold block mb-1 text-slate-700">Lokasi Rak / Lemari</label>
+                <label className="font-semibold text-slate-700 block mb-1">Satuan *</label>
                 <Input
-                  placeholder="Contoh: Rak Kapsul B-02"
-                  value={newRack}
-                  onChange={(e) => setNewRack(e.target.value)}
-                  className="bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Satuan Terkecil (Jual)</label>
-                <Input
-                  placeholder="Contoh: Tablet / Kapsul / Pcs"
+                  required
                   value={newBaseUnit}
                   onChange={(e) => setNewBaseUnit(e.target.value)}
-                  className="bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">HPP / Harga Beli (Rp) *</label>
-                <Input
-                  type="number"
-                  required
-                  value={newHpp}
-                  onChange={(e) => setNewHpp(Number(e.target.value))}
-                  className="bg-white font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Margin Target (%) *</label>
-                <Input
-                  type="number"
-                  required
-                  value={newMargin}
-                  onChange={(e) => setNewMargin(Number(e.target.value))}
-                  className="bg-white font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Stok Awal Fisik</label>
-                <Input
-                  type="number"
-                  value={newStock}
-                  onChange={(e) => setNewStock(Number(e.target.value))}
-                  className="bg-white font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold block mb-1 text-slate-700">Batas Alert Stok Menipis</label>
-                <Input
-                  type="number"
-                  value={newMinStock}
-                  onChange={(e) => setNewMinStock(Number(e.target.value))}
-                  className="bg-white font-mono"
+                  placeholder="Strip / Botol / Pcs"
                 />
               </div>
             </div>
 
-            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-900 text-xs flex justify-between items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <span className="font-semibold block">Estimasi Harga Jual:</span>
-                <span className="text-[10px] text-emerald-700">HPP Rp {newHpp.toLocaleString("id-ID")} + Margin {newMargin}%</span>
+                <label className="font-semibold text-slate-700 block mb-1">HPP (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={newHpp}
+                  onChange={(e) => setNewHpp(Number(e.target.value) || 0)}
+                  className="font-mono font-bold"
+                />
               </div>
-              <span className="text-base font-black text-emerald-800">
-                Rp {Math.round(newHpp * (1 + newMargin / 100)).toLocaleString("id-ID")}
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Harga Jual (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={newSellPrice}
+                  onChange={(e) => setNewSellPrice(Number(e.target.value) || 0)}
+                  className="font-mono font-bold text-emerald-800 border-emerald-300"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Stok Awal</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={newStock}
+                  onChange={(e) => setNewStock(Number(e.target.value) || 0)}
+                  className="font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            <div
+              className={`p-3 rounded-xl border flex items-center justify-between ${
+                newProfitRp < 0
+                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
+              }`}
+            >
+              <div>
+                <span className="text-[10px] uppercase font-bold block">Keuntungan Otomatis</span>
+                <span className="font-mono font-bold text-sm">
+                  Laba: {formatRupiah(newProfitRp)}
+                </span>
+              </div>
+              <span className="text-lg font-black font-mono">
+                {newHpp > 0 ? `${newProfitPct}%` : "—"}
               </span>
             </div>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsAddOpen(false)}
+                disabled={isSavingNew}
+              >
                 Batal
               </Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700 font-bold">
-                Simpan Produk Baru
+              <Button
+                type="submit"
+                disabled={isSavingNew}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {isSavingNew ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  "Simpan Produk Baru"
+                )}
               </Button>
             </DialogFooter>
           </form>
