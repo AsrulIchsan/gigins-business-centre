@@ -24,6 +24,7 @@ import {
   User,
   Calendar,
   Eye,
+  Trash2,
 } from "lucide-react";
 import { formatRupiah, formatDateIndo } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useBusinessStore } from "@/lib/business-store";
+import { useAuth } from "@/lib/use-auth";
 
 interface OrderItem {
   id: string;
@@ -71,6 +73,8 @@ export default function BusinessOnlineOrdersPage() {
   const router = useRouter();
   const businessSlug = (params?.businessSlug as string) || "apotik-tamansari";
   const { activeBusiness } = useBusinessStore();
+  const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
 
   const [orders, setOrders] = useState<OnlineOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,6 +152,26 @@ export default function BusinessOnlineOrdersPage() {
       });
     } catch (err) {
       console.error("Error updating status:", err);
+    }
+  };
+
+  const handleDeleteOnlineOrder = async (ord: OnlineOrder) => {
+    if (!isOwner) return;
+    if (!confirm(`Hapus permanen pesanan "${ord.orderNumber}" (${formatRupiah(ord.totalAmount)})?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/online-orders?id=${encodeURIComponent(ord.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(data?.message || "Gagal menghapus pesanan.");
+        return;
+      }
+      setOrders((prev) => prev.filter((o) => o.id !== ord.id));
+    } catch {
+      alert("Terjadi kesalahan saat menghapus pesanan.");
     }
   };
 
@@ -626,6 +650,18 @@ export default function BusinessOnlineOrdersPage() {
                             >
                               <Printer className="h-3 w-3" />
                             </Button>
+
+                            {isOwner && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDeleteOnlineOrder(ord)}
+                                className="h-6 w-6 p-0 text-rose-600 hover:bg-rose-50 hover:text-rose-800"
+                                title="Hapus Pesanan (Khusus Owner)"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

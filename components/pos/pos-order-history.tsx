@@ -32,6 +32,7 @@ import {
   ShieldCheck,
   PackageCheck,
   X,
+  Trash2,
 } from "lucide-react";
 import { formatRupiah, formatDateIndo } from "@/lib/utils";
 import { useAuth } from "@/lib/use-auth";
@@ -119,6 +120,7 @@ export default function PosOrderHistory({
   initialChannelFilter = "ALL",
 }: PosOrderHistoryProps) {
   const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const currentCashier = propCashier || user?.name || "Kasir Utama";
   // State
   const [posSales, setPosSales] = useState<PosSaleRecord[]>([]);
@@ -590,6 +592,65 @@ export default function PosOrderHistory({
           ? `Pesanan Online Apotik Tamansari - Semoga Lekas Sembuh`
           : `Semoga Lekas Sembuh - Terima Kasih atas Kunjungan Anda`,
     };
+  };
+
+  // Owner-only delete handler for POS Sale & Online Order
+  const handleDeleteOrder = async (order: UnifiedOrder) => {
+    if (!isOwner) return;
+    const isPOS = order.sourceType === "POS";
+    const confirmMsg = isPOS
+      ? `Hapus permanen transaksi POS "${order.orderNumber}" (${formatRupiah(order.totalAmount)})?\n\nStok batch FIFO akan otomatis dikembalikan dan jurnal transaksi akan dihapus.`
+      : `Hapus permanen pesanan online "${order.orderNumber}" (${formatRupiah(order.totalAmount)})?`;
+    if (!confirm(confirmMsg)) return;
+
+    setUpdatingOrderId(order.id);
+    try {
+      const url = isPOS
+        ? `/api/pos/sales?id=${encodeURIComponent(order.id)}&saleNumber=${encodeURIComponent(order.orderNumber)}`
+        : `/api/online-orders?id=${encodeURIComponent(order.id)}&orderNumber=${encodeURIComponent(order.orderNumber)}`;
+      const res = await fetch(url, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(data?.message || "Gagal menghapus riwayat.");
+        return;
+      }
+
+      if (isPOS) {
+        setPosSales((prev) => prev.filter((s) => s.id !== order.id && s.saleNumber !== order.orderNumber));
+        if (typeof window !== "undefined") {
+          try {
+            const raw = localStorage.getItem("gigins_recent_pos_sales");
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) {
+                localStorage.setItem(
+                  "gigins_recent_pos_sales",
+                  JSON.stringify(parsed.filter((s: any) => s.saleNumber !== order.orderNumber))
+                );
+              }
+            }
+          } catch {}
+        }
+      } else {
+        setOnlineOrders((prev) => prev.filter((o) => o.id !== order.id && o.orderNumber !== order.orderNumber));
+        knownOnlineOrderIdsRef.current.delete(order.id);
+        try {
+          const ch = new BroadcastChannel("order_status_sync");
+          ch.postMessage({ orderId: order.id, orderNumber: order.orderNumber, deleted: true });
+          ch.close();
+        } catch {}
+      }
+
+      if (selectedSaleForReprint?.id === order.id) {
+        setIsReprintModalOpen(false);
+        setSelectedSaleForReprint(null);
+      }
+      alert(data.message || "Riwayat berhasil dihapus.");
+    } catch {
+      alert("Terjadi kesalahan saat menghapus riwayat.");
+    } finally {
+      setUpdatingOrderId(null);
+    }
   };
 
   // Trigger Thermal Reprint
@@ -1297,6 +1358,20 @@ export default function PosOrderHistory({
                         >
                           <Share2 className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Kirim WA</span>
+                        </Button>
+                      )}
+
+                      {isOwner && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isUpdating}
+                          onClick={() => handleDeleteOrder(order)}
+                          className="h-8 text-xs font-semibold border-rose-200 text-rose-700 hover:bg-rose-50 gap-1"
+                          title="Hapus permanen riwayat ini (khusus Owner)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Hapus</span>
                         </Button>
                       )}
                     </div>

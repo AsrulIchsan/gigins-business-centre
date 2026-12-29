@@ -29,6 +29,7 @@ import {
   Eye,
   Plus,
   Coins,
+  Trash2,
 } from "lucide-react";
 import { useBusinessStore } from "@/lib/business-store";
 import { useAuth } from "@/lib/use-auth";
@@ -53,6 +54,7 @@ type TabType = "SALES" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_RECON" | "JOURN
 export default function LaporanAkuntansiPage() {
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const isPharmacy = activeBusiness?.type === "PHARMACY";
 
   // Data State
@@ -103,6 +105,33 @@ export default function LaporanAkuntansiPage() {
   useEffect(() => {
     fetchSalesData();
   }, [activeBusiness?.slug]);
+
+  const handleDeleteSale = async (sale: PosSaleRecord) => {
+    if (!isOwner) return;
+    if (
+      !confirm(
+        `Hapus permanen transaksi "${sale.saleNumber}" (${formatRupiah(sale.totalAmount)})?\n\nStok batch FIFO akan otomatis dikembalikan dan jurnal transaksi akan dihapus.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/pos/sales?id=${encodeURIComponent(sale.id)}&saleNumber=${encodeURIComponent(sale.saleNumber)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(data?.message || "Gagal menghapus transaksi.");
+        return;
+      }
+      setSales((prev) => prev.filter((s) => s.id !== sale.id));
+      if (selectedSale?.id === sale.id) setSelectedSale(null);
+      alert(data.message || "Transaksi berhasil dihapus.");
+    } catch {
+      alert("Terjadi kesalahan saat menghapus transaksi.");
+    }
+  };
 
   // Calculate Date Boundaries
   const dateRange = useMemo(() => {
@@ -774,14 +803,26 @@ export default function LaporanAkuntansiPage() {
                           {formatRupiah(sale.totalAmount)}
                         </td>
                         <td className="py-2 px-2 text-center print:hidden">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSale(sale)}
-                            className="p-1 rounded text-emerald-700 hover:bg-emerald-50 transition-colors"
-                            title="Lihat rincian struk"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSale(sale)}
+                              className="p-1 rounded text-emerald-700 hover:bg-emerald-50 transition-colors"
+                              title="Lihat rincian struk"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            {isOwner && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSale(sale)}
+                                className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors"
+                                title="Hapus transaksi (khusus Owner)"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))

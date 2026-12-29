@@ -4,8 +4,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { StockTransactionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { logActivity } from "@/lib/logger";
 import type { PosSaleRecord } from "@/lib/pos-sales-data";
 
 export const dynamic = "force-dynamic";
@@ -224,6 +226,154 @@ export async function GET(request: NextRequest) {
     console.error("[POS Sales GET Error]", error?.message || error);
     return NextResponse.json(
       { success: false, message: "Gagal mengambil riwayat penjualan." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+    if (session.user.platformRole !== "OWNER") {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: hanya Owner yang dapat menghapus riwayat transaksi." },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const body = await request.json().catch(() => ({}));
+    const saleId = (searchParams.get("id") || body?.id || "").trim();
+    const saleNumber = (searchParams.get("saleNumber") || body?.saleNumber || "").trim();
+    const restoreStock =
+      searchParams.get("restoreStock") !== "false" && body?.restoreStock !== false;
+
+    if (!saleId && !saleNumber) {
+      return NextResponse.json(
+        { success: false, message: "ID atau nomor transaksi wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const sale = await prisma.sale.findUnique({
+      where: saleId ? { id: saleId } : { saleNumber },
+      include: {
+        business: { select: { id: true, name: true, slug: true } },
+        items: { select: { id: true } },
+        saleReturns: { select: { id: true } },
+      },
+    });
+
+    if (!sale) {
+      return NextResponse.json(
+        { success: false, message: "Transaksi tidak ditemukan di database." },
+        { status: 404 }
+      );
+    }
+
+    const ipAddress =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "127.0.0.1";
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        let restoredBatches = 0;
+
+        // 1. Restore FIFO stock from StockCard SALE rows & remove those stock cards
+        const saleStockCards = await tx.stockCard.findMany({
+          where: {
+            transactionRef: sale.saleNumber,
+            transactionType: StockTransactionType.SALE,
+          },
+          select: { id: true, batchId: true, quantityOut: true },
+        });
+
+        if (restoreStock) {
+          for (const sc of saleStockCards) {
+            const qtyOut = Number(sc.quantityOut || 0);
+            if (sc.batchId && qtyOut > 0) {
+              await tx.productBatch.updateMany({
+                where: { id: sc.batchId },
+                data: { quantity: { increment: qtyOut } },
+              });
+              restoredBatches += 1;
+            }
+          }
+        }
+
+        if (saleStockCards.length > 0) {
+          await tx.stockCard.deleteMany({
+            where: { id: { in: saleStockCards.map((sc) => sc.id) } },
+          });
+        }
+
+        // 2. Remove related journals (if any)
+        const journals = await tx.journalEntry.findMany({
+          where: { reference: sale.saleNumber },
+          select: { id: true },
+        });
+        if (journals.length > 0) {
+          const jIds = journals.map((j) => j.id);
+          await tx.journalLine.deleteMany({ where: { journalId: { in: jIds } } });
+          await tx.journalEntry.deleteMany({ where: { id: { in: jIds } } });
+        }
+
+        // 3. Remove returns, payments, items, then sale
+        const returnIds = sale.saleReturns.map((r) => r.id);
+        if (returnIds.length > 0) {
+          await tx.saleReturnItem.deleteMany({ where: { returnId: { in: returnIds } } });
+          await tx.saleReturn.deleteMany({ where: { id: { in: returnIds } } });
+        }
+        await tx.salePayment.deleteMany({ where: { saleId: sale.id } });
+        await tx.saleItem.deleteMany({ where: { saleId: sale.id } });
+        await tx.sale.delete({ where: { id: sale.id } });
+
+        return { restoredBatches };
+      },
+      { maxWait: 10000, timeout: 15000 }
+    );
+
+    await logActivity({
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
+      businessId: sale.business?.id ?? undefined,
+      businessName: sale.business?.name ?? undefined,
+      businessSlug: sale.business?.slug ?? undefined,
+      module: "POS",
+      action: "DELETE",
+      entityId: sale.id,
+      entityName: sale.saleNumber,
+      oldData: {
+        saleNumber: sale.saleNumber,
+        totalAmount: Number(sale.totalAmount),
+        itemCount: sale.items.length,
+        restoredStock: restoreStock,
+        restoredBatches: result.restoredBatches,
+      },
+      description: `Riwayat transaksi POS "${sale.saleNumber}" (Rp ${Number(sale.totalAmount).toLocaleString("id-ID")}) dihapus oleh Owner (${session.user.name})${result.restoredBatches > 0 ? ` — ${result.restoredBatches} batch stok dikembalikan` : ""}`,
+      ipAddress,
+    }).catch(() => {});
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: `Transaksi ${sale.saleNumber} berhasil dihapus.${result.restoredBatches > 0 ? ` (${result.restoredBatches} batch stok dikembalikan)` : ""}`,
+        restoredBatches: result.restoredBatches,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (error: any) {
+    console.error("[POS Sales DELETE Error]", error?.message || error);
+    return NextResponse.json(
+      { success: false, message: "Gagal menghapus transaksi." },
       { status: 500 }
     );
   }

@@ -11,6 +11,7 @@ import { z } from "zod";
 import { OnlineChannel, OnlineOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -494,6 +495,97 @@ export async function POST(request: NextRequest) {
     console.error("[API OnlineOrders POST Error]", error?.message || error);
     return NextResponse.json(
       { success: false, message: "Gagal memproses pesanan online." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+    if (session.user.platformRole !== "OWNER") {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: hanya Owner yang dapat menghapus riwayat pesanan." },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const body = await request.json().catch(() => ({}));
+    const orderId = (searchParams.get("id") || body?.id || "").trim();
+    const orderNumber = (searchParams.get("orderNumber") || body?.orderNumber || "").trim();
+
+    if (!orderId && !orderNumber) {
+      return NextResponse.json(
+        { success: false, message: "ID atau nomor pesanan wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const existing = await prisma.onlineOrder.findUnique({
+      where: orderId ? { id: orderId } : { orderNumber },
+      include: {
+        business: { select: { id: true, name: true, slug: true } },
+        items: { select: { id: true } },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, message: "Pesanan tidak ditemukan di database." },
+        { status: 404 }
+      );
+    }
+
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.onlineOrderItem.deleteMany({ where: { orderId: existing.id } });
+        await tx.onlineOrder.delete({ where: { id: existing.id } });
+      },
+      { maxWait: 10000, timeout: 15000 }
+    );
+
+    const ipAddress =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "127.0.0.1";
+
+    await logActivity({
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
+      businessId: existing.business?.id ?? undefined,
+      businessName: existing.business?.name ?? undefined,
+      businessSlug: existing.business?.slug ?? undefined,
+      module: "POS",
+      action: "DELETE",
+      entityId: existing.id,
+      entityName: existing.orderNumber,
+      oldData: {
+        orderNumber: existing.orderNumber,
+        channel: existing.channel,
+        status: existing.status,
+        totalAmount: Number(existing.totalAmount),
+        itemCount: existing.items.length,
+      },
+      description: `Riwayat pesanan online "${existing.orderNumber}" (Rp ${Number(existing.totalAmount).toLocaleString("id-ID")}) dihapus oleh Owner (${session.user.name})`,
+      ipAddress,
+    }).catch(() => {});
+
+    return NextResponse.json(
+      { success: true, message: `Pesanan ${existing.orderNumber} berhasil dihapus.` },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (error: any) {
+    console.error("[API OnlineOrders DELETE Error]", error?.message || error);
+    return NextResponse.json(
+      { success: false, message: "Gagal menghapus pesanan online." },
       { status: 500 }
     );
   }
