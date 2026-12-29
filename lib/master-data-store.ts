@@ -377,6 +377,14 @@ export const useMasterDataStore = create<MasterDataState>()(
     }),
     {
       name: "gigins-master-data-storage",
+      // Exclude products from localStorage so 2,200+ DB items never hit browser ~5MB quota
+      // or serve stale mock catalogs; pages hydrate products fresh from /api/products.
+      partialize: (state) => ({
+        customers: state.customers,
+        doctors: state.doctors,
+        suppliers: state.suppliers,
+        categories: state.categories,
+      }),
     }
   )
 );

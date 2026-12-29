@@ -98,16 +98,59 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, products: [] });
     }
 
+    const q = (searchParams.get("q") || "").trim();
+    const limitParam = parseInt(searchParams.get("limit") || "", 10);
+    const take = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 5000) : undefined;
+
     const dbProducts = await prisma.product.findMany({
-      where: { businessId: business.id, isActive: true },
-      include: {
-        category: true,
-        supplier: true,
-        barcodes: true,
-        productUnits: { include: { unit: true }, orderBy: { conversionFactor: "asc" } },
-        productBatches: { orderBy: { expiredDate: "asc" } },
+      where: {
+        businessId: business.id,
+        isActive: true,
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { genericName: { contains: q, mode: "insensitive" } },
+                { barcodes: { some: { barcode: { contains: q, mode: "insensitive" } } } },
+                { category: { name: { contains: q, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        genericName: true,
+        isConsignment: true,
+        minStock: true,
+        maxStock: true,
+        category: { select: { name: true } },
+        supplier: { select: { name: true } },
+        barcodes: { select: { barcode: true }, take: 1 },
+        productUnits: {
+          select: {
+            id: true,
+            conversionFactor: true,
+            isBaseUnit: true,
+            buyPrice: true,
+            sellPrice: true,
+            unit: { select: { name: true } },
+          },
+          orderBy: { conversionFactor: "asc" },
+        },
+        productBatches: {
+          select: {
+            id: true,
+            batchNumber: true,
+            expiredDate: true,
+            quantity: true,
+            buyPrice: true,
+          },
+          orderBy: { expiredDate: "asc" },
+        },
       },
       orderBy: { name: "asc" },
+      ...(take ? { take } : {}),
     });
 
     const mapped = dbProducts.map((p) => {
@@ -148,7 +191,12 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ success: true, source: "database", products: mapped });
+    return NextResponse.json({
+      success: true,
+      source: "database",
+      total: mapped.length,
+      products: mapped,
+    });
   } catch (error: any) {
     console.error("[API Products GET Error]", error?.message || error);
     return NextResponse.json(

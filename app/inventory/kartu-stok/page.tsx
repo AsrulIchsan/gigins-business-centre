@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Boxes,
   Clock,
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { INITIAL_PRODUCTS, MockBatch, MockProduct } from "@/lib/mock-data";
 import { useMasterDataStore } from "@/lib/master-data-store";
+import { useBusinessStore } from "@/lib/business-store";
 import { formatRupiah, formatDateIndo, getExpirationBadge } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -132,11 +133,33 @@ const INITIAL_MUTATIONS: StockMutationItem[] = [
 ];
 
 export default function KartuStokPage() {
-  const { products, updateProductBatches, addBatchToProduct, updateProductStock } = useMasterDataStore();
+  const { products, setProducts, updateProductBatches, addBatchToProduct, updateProductStock } = useMasterDataStore();
+  const { activeBusiness } = useBusinessStore();
   const productList: MockProduct[] = products && products.length > 0 ? products : INITIAL_PRODUCTS;
 
   const [selectedProductId, setSelectedProductId] = useState<string>(productList[0]?.id || "prod-1");
   const [productSearch, setProductSearch] = useState<string>("");
+  const [visibleCount, setVisibleCount] = useState<number>(80);
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+          setSelectedProductId((prev) =>
+            data.products.some((p: MockProduct) => p.id === prev) ? prev : data.products[0].id
+          );
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBusiness?.slug]);
+
+  useEffect(() => {
+    setVisibleCount(80);
+  }, [productSearch]);
   const [filterType, setFilterType] = useState<string>("ALL");
   const [mutations, setMutations] = useState<StockMutationItem[]>(INITIAL_MUTATIONS);
 
@@ -169,13 +192,16 @@ export default function KartuStokPage() {
   const product = productList.find((p) => p.id === selectedProductId) || productList[0];
 
   const filteredProducts = productList.filter((p) => {
-    const q = productSearch.toLowerCase();
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return true;
     return (
       p.name.toLowerCase().includes(q) ||
-      p.barcode?.toLowerCase().includes(q) ||
-      (p.genericName && p.genericName.toLowerCase().includes(q))
+      (p.barcode || "").toLowerCase().includes(q) ||
+      (p.genericName || "").toLowerCase().includes(q) ||
+      (p.category || "").toLowerCase().includes(q)
     );
   });
+  const visibleProducts = filteredProducts.slice(0, visibleCount);
 
   const filteredMutations = mutations.filter((m) => {
     if (filterType === "ALL") return true;
@@ -495,7 +521,7 @@ export default function KartuStokPage() {
             </div>
           </CardHeader>
           <CardContent className="p-3 space-y-1.5 max-h-[460px] overflow-y-auto">
-            {filteredProducts.map((p) => (
+            {visibleProducts.map((p) => (
               <div
                 key={p.id}
                 onClick={() => setSelectedProductId(p.id)}
@@ -525,6 +551,15 @@ export default function KartuStokPage() {
                 </div>
               </div>
             ))}
+            {filteredProducts.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 80)}
+                className="w-full py-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+              >
+                Tampilkan 80 lagi ({filteredProducts.length - visibleCount} tersisa)
+              </button>
+            )}
           </CardContent>
         </Card>
 

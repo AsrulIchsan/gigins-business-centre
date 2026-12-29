@@ -323,17 +323,26 @@ export default function PosPage() {
   const isOwner = activeBusiness?.role === "OWNER";
   const [isOwnerMode, setIsOwnerMode] = useState<boolean>(true);
 
-  // Products from Master Data Store (persistent)
+  // Products from Master Data Store (hydrated from Neon Postgres)
   const productList = products && products.length > 0 ? products : INITIAL_PRODUCTS;
+  const [visibleCatalogCount, setVisibleCatalogCount] = useState(60);
 
-  // Filter products by search
-  const filteredProducts = productList.filter(
-    (p) =>
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.genericName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.barcode.includes(searchQuery) ||
-      p.category.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Filter products by search (scans all 2,200+ items instantaneously in memory)
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredProducts = normalizedQuery
+    ? productList.filter(
+        (p) =>
+          p.name.toLowerCase().includes(normalizedQuery) ||
+          (p.genericName || "").toLowerCase().includes(normalizedQuery) ||
+          (p.barcode || "").toLowerCase().includes(normalizedQuery) ||
+          (p.category || "").toLowerCase().includes(normalizedQuery)
+      )
+    : productList;
+  const visibleProducts = filteredProducts.slice(0, visibleCatalogCount);
+
+  useEffect(() => {
+    setVisibleCatalogCount(60);
+  }, [searchQuery]);
 
   // ─── OWNER & KASIR DRUG EDIT MODAL STATE & HANDLERS ──────────────────────────────
   const [isEditDrugModalOpen, setIsEditDrugModalOpen] = useState(false);
@@ -1307,7 +1316,7 @@ export default function PosPage() {
               </div>
 
               <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-1.5 pr-1">
-                {filteredProducts.map((product) => {
+                {visibleProducts.map((product) => {
                   const fifoBatch = product.batches?.[0];
                   return (
                     <div
@@ -1377,6 +1386,15 @@ export default function PosPage() {
                     </div>
                   );
                 })}
+                {filteredProducts.length > visibleCatalogCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCatalogCount((c) => c + 60)}
+                    className="col-span-2 sm:col-span-3 py-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                  >
+                    Tampilkan 60 produk lagi ({filteredProducts.length - visibleCatalogCount} tersisa)
+                  </button>
+                )}
               </div>
             </div>
           </div>

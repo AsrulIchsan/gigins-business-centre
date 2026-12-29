@@ -113,6 +113,80 @@ async function buildStockList(businessSlug: string): Promise<PharmacyStockItem[]
   }));
 }
 
+// ─── Filter stock context so large catalogs (2,000+ SKUs) don't bloat prompts ─
+
+const SYMPTOM_CATEGORY_HINTS: Array<{ keywords: string[]; categories: string[] }> = [
+  { keywords: ["demam", "panas", "pusing", "sakit kepala", "nyeri", "pegal", "sakit gigi", "haid"], categories: ["NSAID", "OTC"] },
+  { keywords: ["batuk", "pilek", "flu", "hidung", "bersin", "dahak", "tenggorokan", "radang"], categories: ["FLU DAN BATUK", "SALURAN NAFAS", "HERBAL"] },
+  { keywords: ["maag", "lambung", "mual", "muntah", "diare", "mencret", "perut", "kembung", "asam lambung", "gerd", "bab"], categories: ["SALURAN CERNA", "ANTI DIARE", "ANTI EMETIK"] },
+  { keywords: ["alergi", "gatal", "biduran", "ruam", "bengkak", "bentol"], categories: ["ANTI HISTAMIN", "TOPIKAL", "KORTIKOSTEROID"] },
+  { keywords: ["jamur", "panu", "kadas", "kurap", "kutu air", "salep", "krim", "luka", "kulit", "jerawat"], categories: ["ANTI FUNGI", "TOPIKAL"] },
+  { keywords: ["mata", "merah", "perih", "belekan", "kering"], categories: ["TETES MATA", "SALEP MATA", "MATA"] },
+  { keywords: ["telinga", "kuping"], categories: ["TETES TELINGA"] },
+  { keywords: ["vitamin", "lemas", "capek", "imun", "daya tahan", "nafsu makan", "stamina", "pegel", "suplemen"], categories: ["VITAMIN", "MADU", "HERBAL"] },
+  { keywords: ["darah tinggi", "hipertensi", "tensi", "jantung"], categories: ["KARDIOVASKULAR"] },
+  { keywords: ["kolesterol", "lipid", "asam urat", "sendi", "encok", "rematik"], categories: ["ANTI LIPID", "RHEUMATOID-GOUT", "NSAID"] },
+  { keywords: ["gula", "diabetes", "kencing manis"], categories: ["ANTI DIABETIK"] },
+  { keywords: ["infeksi", "antibiotik", "bakteri", "nanah", "bisul"], categories: ["ANTIBIOTIK", "TOPIKAL"] },
+  { keywords: ["pusing berputar", "vertigo", "migren", "migrain"], categories: ["ANTI VERTIGO", "ANTI MIGREN", "NSAID"] },
+  { keywords: ["kesemutan", "saraf", "kebas", "nyeri saraf"], categories: ["NEUROPATI", "VITAMIN"] },
+  { keywords: ["sesak", "asma", "napas", "nafas"], categories: ["SALURAN NAFAS"] },
+  { keywords: ["kencing", "pipis", "anyang", "isk"], categories: ["SALURAN KEMIH", "DIURETIK"] },
+];
+
+function selectRelevantStock(
+  allStock: PharmacyStockItem[],
+  queryText: string,
+  maxItems = 60
+): PharmacyStockItem[] {
+  if (allStock.length <= maxItems) return allStock;
+
+  const lower = queryText.toLowerCase();
+  const tokens = lower
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 3);
+
+  const boostedCategories = new Set<string>();
+  for (const hint of SYMPTOM_CATEGORY_HINTS) {
+    if (hint.keywords.some((kw) => lower.includes(kw))) {
+      for (const c of hint.categories) boostedCategories.add(c);
+    }
+  }
+
+  const scored = allStock.map((item) => {
+    const nameL = item.name.toLowerCase();
+    const genL = (item.genericName || "").toLowerCase();
+    const catU = item.category.toUpperCase();
+    let score = 0;
+
+    if (boostedCategories.has(catU)) score += 6;
+    for (const t of tokens) {
+      if (nameL.includes(t)) score += 10;
+      else if (genL.includes(t)) score += 8;
+      else if (catU.toLowerCase().includes(t)) score += 4;
+    }
+    if (score > 0 && item.totalStock > 0) score += 1;
+    return { item, score };
+  });
+
+  const matched = scored
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || b.item.totalStock - a.item.totalStock)
+    .slice(0, maxItems)
+    .map((s) => s.item);
+
+  if (matched.length >= 15) return matched;
+
+  // Fill remaining slots with common OTC / top-stocked items so Gemini always has candidates
+  const chosenIds = new Set(matched.map((m) => m.productId));
+  const fallback = allStock
+    .filter((i) => !chosenIds.has(i.productId) && ["OTC", "NSAID", "FLU DAN BATUK", "VITAMIN", "SALURAN CERNA", "ANTI HISTAMIN", "TOPIKAL"].includes(i.category.toUpperCase()))
+    .sort((a, b) => b.totalStock - a.totalStock)
+    .slice(0, maxItems - matched.length);
+
+  return [...matched, ...fallback];
+}
+
 // ─── Gemini System Instruction ───────────────────────────────────────────────
 
 function buildSystemInstruction(stockList: PharmacyStockItem[]): string {
@@ -238,9 +312,13 @@ export async function POST(
       );
     }
 
-    // 5. Build live stock context from Neon Postgres
+    // 5. Build live stock context from Neon Postgres (top relevant subset for large catalogs)
     const stockList = await buildStockList(businessSlug);
-    const systemInstruction = buildSystemInstruction(stockList);
+    const recentUserContext = Array.isArray(history)
+      ? history.slice(-4).map((m) => m.content).join(" ")
+      : "";
+    const promptStockList = selectRelevantStock(stockList, `${recentUserContext} ${complaint}`, 60);
+    const systemInstruction = buildSystemInstruction(promptStockList);
 
     // 6. Build multi-turn contents for Gemini
     const contents: any[] = [];

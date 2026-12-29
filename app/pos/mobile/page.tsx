@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBusinessStore } from "@/lib/business-store";
@@ -38,17 +38,41 @@ export default function MobilePosPage() {
   const backHref = isDynamic ? `/b/${activeBusiness.slug}/dashboard` : "/";
 
   const [cart, setCart] = useState<{ product: MockProduct; qty: number; unitName: string; price: number }[]>([]);
+  const [products, setProducts] = useState<MockProduct[]>(INITIAL_PRODUCTS);
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(60);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [scannedCode, setScannedCode] = useState("");
   const [isSuccessModal, setIsSuccessModal] = useState(false);
 
+  // Hydrate catalog from Neon Postgres
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+        }
+      })
+      .catch(() => {});
+  }, [activeBusiness?.slug]);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [search]);
+
   // Filter products
-  const filtered = INITIAL_PRODUCTS.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.barcode.includes(search)
-  );
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.barcode || "").toLowerCase().includes(q) ||
+          (p.category || "").toLowerCase().includes(q)
+      )
+    : products;
+  const visibleFiltered = filtered.slice(0, visibleCount);
 
   const addItem = (product: MockProduct, unitInput?: ResolvedProductUnit) => {
     const available = getUnitsForProduct(product);
@@ -117,12 +141,12 @@ export default function MobilePosPage() {
   // Simulated barcode camera scan trigger
   const handleSimulateScan = (code: string) => {
     setScannedCode(code);
-    const found = INITIAL_PRODUCTS.find((p) => p.barcode === code);
+    const found = products.find((p) => p.barcode.toLowerCase() === code.toLowerCase());
     if (found) {
       addItem(found);
       setIsCameraActive(false);
     } else {
-      alert(`Barcode ${code} tidak terdaftar di sistem Apotik Tamansari.`);
+      alert(`Barcode ${code} tidak terdaftar di sistem ${activeBusiness?.name || "Apotik Tamansari"}.`);
     }
   };
 
@@ -215,7 +239,7 @@ export default function MobilePosPage() {
           <div className="mt-3">
             <p className="text-[10px] text-slate-400 mb-1">Simulasi scan cepat barcode kemasan:</p>
             <div className="flex flex-wrap gap-1.5">
-              {INITIAL_PRODUCTS.slice(0, 4).map((p) => (
+              {products.slice(0, 4).map((p) => (
                 <button
                   key={p.id}
                   onClick={() => handleSimulateScan(p.barcode)}
@@ -307,10 +331,10 @@ export default function MobilePosPage() {
         {/* Quick Add Product List */}
         <div>
           <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-            Sentuh Obat untuk Tambahkan
+            Sentuh Obat untuk Tambahkan ({filtered.length} Produk)
           </h2>
           <div className="space-y-2">
-            {filtered.map((prod) => (
+            {visibleFiltered.map((prod) => (
               <div
                 key={prod.id}
                 onClick={() => addItem(prod)}
@@ -324,12 +348,21 @@ export default function MobilePosPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-xs text-emerald-700">
-                    {formatRupiah(prod.units[0].sellPrice)}
+                    {formatRupiah(prod.units[0]?.sellPrice || 0)}
                   </p>
-                  <span className="text-[10px] text-slate-400">/{prod.units[0].unitName}</span>
+                  <span className="text-[10px] text-slate-400">/{prod.units[0]?.unitName || prod.baseUnit}</span>
                 </div>
               </div>
             ))}
+            {filtered.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 60)}
+                className="w-full py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl"
+              >
+                Tampilkan 60 lagi ({filtered.length - visibleCount} tersisa)
+              </button>
+            )}
           </div>
         </div>
       </div>

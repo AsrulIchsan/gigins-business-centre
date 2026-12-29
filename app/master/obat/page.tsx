@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Pill,
   Plus,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { INITIAL_PRODUCTS, MockProduct } from "@/lib/mock-data";
 import { useMasterDataStore } from "@/lib/master-data-store";
+import { useBusinessStore } from "@/lib/business-store";
 import { formatRupiah, calculateSellPrice, calculateMarginPercentage } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,9 +35,30 @@ import {
 
 export default function MasterObatPage() {
   const { categories, addCategory } = useMasterDataStore();
+  const { activeBusiness } = useBusinessStore();
   const [products, setProducts] = useState<MockProduct[]>(INITIAL_PRODUCTS);
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(100);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<MockProduct | null>(null);
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    setIsLoadingProducts(true);
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoadingProducts(false));
+  }, [activeBusiness?.slug]);
+
+  useEffect(() => {
+    setVisibleCount(100);
+  }, [search]);
 
   // Edit Margin / Price Modal
   const [isPriceModalOpen, setIsPriceModalOpen] = useState(false);
@@ -148,12 +170,17 @@ export default function MasterObatPage() {
 
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
-  const filtered = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.genericName.toLowerCase().includes(search.toLowerCase()) ||
-      p.barcode.includes(search)
-  );
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.genericName || "").toLowerCase().includes(q) ||
+          (p.barcode || "").toLowerCase().includes(q) ||
+          (p.category || "").toLowerCase().includes(q)
+      )
+    : products;
+  const visibleRows = filtered.slice(0, visibleCount);
 
   const openPriceModal = (product: MockProduct, unitIdx = 0) => {
     setSelectedProduct(product);
@@ -302,7 +329,7 @@ export default function MasterObatPage() {
               </tr>
             </thead>
             <tbody className="divide-y text-slate-700">
-              {filtered.map((product) => (
+              {visibleRows.map((product) => (
                 <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="p-3 font-semibold text-slate-800">
                     <div>{product.name}</div>
@@ -380,6 +407,24 @@ export default function MasterObatPage() {
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-3 border-t bg-slate-50 text-xs text-slate-600">
+          <span>
+            {isLoadingProducts
+              ? "Memuat katalog produk dari database..."
+              : `Menampilkan ${visibleRows.length} dari ${filtered.length} produk (total ${products.length})`}
+          </span>
+          {filtered.length > visibleCount && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setVisibleCount((c) => c + 100)}
+              className="text-xs h-7 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+            >
+              Tampilkan 100 produk lagi ({filtered.length - visibleCount} tersisa)
+            </Button>
+          )}
         </div>
       </div>
 

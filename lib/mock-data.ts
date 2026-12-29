@@ -414,18 +414,90 @@ export function getUnitsForProduct(
     ];
   }
 
-  // 3. Deteksi non-liquid / obat sediaan padat (Tablet, Kapsul, Kaplet, Pil, dsb.)
+  // 3. Deteksi non-liquid / obat sediaan padat (Tablet, Kapsul, Kaplet, Pil, Strip)
+  const hasExplicitSingleUnit = existingUnits.some((u) => {
+    const un = u.unitName.toLowerCase();
+    return (
+      un.includes("tablet") ||
+      un === "tab" ||
+      un.includes("kapsul") ||
+      un === "cap" ||
+      un.includes("kaplet") ||
+      un.includes("pil")
+    );
+  });
+
+  // 3-strip: Jika satuan dasar adalah Strip (mis. impor Aronium) tanpa definisi Tablet/Kapsul eksplisit,
+  // tawarkan Strip (1x) dan Box (10x) tanpa menduplikasi Strip atau menebak jumlah tablet/strip.
+  if (
+    (baseLower === "strip" || baseLower === "str" || baseLower === "blister") &&
+    !hasExplicitSingleUnit
+  ) {
+    const result: ResolvedProductUnit[] = [];
+    const existingStrip =
+      existingUnits.find((u) => {
+        const un = u.unitName.toLowerCase();
+        return un.includes("strip") || un === "str" || un.includes("blister");
+      }) || baseUnitObj;
+
+    result.push({
+      id: existingStrip?.id || `u-strip-${product.id}`,
+      unitName: existingStrip?.unitName || "Strip",
+      conversionFactor: existingStrip?.conversionFactor || 1,
+      isBaseUnit: true,
+      buyPrice: existingStrip?.buyPrice || baseBuyPrice,
+      sellPrice: existingStrip?.sellPrice || basePrice,
+    });
+
+    const existingBox = existingUnits.find(
+      (u) => u.unitName.toLowerCase().includes("box") || u.unitName.toLowerCase().includes("dus")
+    );
+    if (existingBox) {
+      result.push({
+        id: existingBox.id,
+        unitName: existingBox.unitName,
+        conversionFactor: existingBox.conversionFactor || 10,
+        isBaseUnit: false,
+        buyPrice: existingBox.buyPrice,
+        sellPrice: existingBox.sellPrice,
+      });
+    } else {
+      const stripBuy = existingStrip?.buyPrice || baseBuyPrice;
+      const stripSell = existingStrip?.sellPrice || basePrice;
+      result.push({
+        id: `u-box-${product.id}`,
+        unitName: "Box",
+        conversionFactor: 10,
+        isBaseUnit: false,
+        buyPrice: stripBuy * 10,
+        sellPrice: stripSell * 10,
+      });
+    }
+
+    for (const u of existingUnits) {
+      if (!result.some((r) => r.unitName.toLowerCase() === u.unitName.toLowerCase())) {
+        result.push({
+          id: u.id,
+          unitName: u.unitName,
+          conversionFactor: u.conversionFactor || 1,
+          isBaseUnit: !!u.isBaseUnit,
+          buyPrice: u.buyPrice,
+          sellPrice: u.sellPrice,
+        });
+      }
+    }
+
+    return result;
+  }
+
   const isSolidMedicine =
     baseLower.includes("tablet") ||
-    baseLower.includes("tab") ||
+    baseLower === "tab" ||
     baseLower.includes("kapsul") ||
     baseLower.includes("kaplet") ||
     baseLower.includes("pil") ||
-    baseLower.includes("cap") ||
-    existingUnits.some((u) => {
-      const un = u.unitName.toLowerCase();
-      return un.includes("tablet") || un.includes("strip") || un.includes("kapsul") || un.includes("kaplet");
-    });
+    baseLower === "cap" ||
+    hasExplicitSingleUnit;
 
   if (isSolidMedicine) {
     const result: ResolvedProductUnit[] = [];
