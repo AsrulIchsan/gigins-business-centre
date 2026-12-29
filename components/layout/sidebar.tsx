@@ -70,10 +70,10 @@ export function Sidebar() {
           ],
         },
         {
-          title: "MASTER DATA DAN PBF",
+          title: isOwner ? "MASTER DATA DAN PBF" : "MASTER DATA",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Pill },
-            { title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck },
+            ...(isOwner ? [{ title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck }] : []),
           ],
         },
         {
@@ -110,10 +110,10 @@ export function Sidebar() {
           ],
         },
         {
-          title: "MASTER DATA DAN PBF",
+          title: isOwner ? "MASTER DATA DAN PBF" : "MASTER DATA",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Tag },
-            { title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck },
+            ...(isOwner ? [{ title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck }] : []),
           ],
         },
         {

@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const pathname = usePathname();
   const { activeBusiness, platformName } = useBusinessStore();
   const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const activeCashierName = user?.name || "-";
   const bHref = (path: string) =>
     pathname?.startsWith("/b/") ? `/b/${activeBusiness.slug}${path}` : path;
@@ -261,7 +262,7 @@ export default function DashboardPage() {
         <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">
           {isPharmacy ? "Akses Cepat Modul Apotek" : isPlastic ? "Akses Cepat Modul Toko Plastik" : "Akses Cepat Modul Toko Mainan"}
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className={`grid grid-cols-2 sm:grid-cols-3 ${isOwner ? "lg:grid-cols-6" : "lg:grid-cols-5"} gap-3`}>
           <Link href={bHref("/pos")} className="group">
             <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-emerald-500 hover:shadow-md transition-all text-center">
               <div className="w-10 h-10 mx-auto rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
@@ -284,19 +285,21 @@ export default function DashboardPage() {
             </div>
           </Link>
 
-          <Link href={bHref("/inventory/pbf")} className="group">
-            <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-purple-500 hover:shadow-md transition-all text-center">
-              <div className="w-10 h-10 mx-auto rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                <Truck className="h-5 w-5" />
+          {isOwner && (
+            <Link href={bHref("/inventory/pbf")} className="group">
+              <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-purple-500 hover:shadow-md transition-all text-center">
+                <div className="w-10 h-10 mx-auto rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                  <Truck className="h-5 w-5" />
+                </div>
+                <p className="font-semibold text-xs text-slate-800">
+                  PBF &amp; Tagihan
+                </p>
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  Invoice &amp; Jatuh Tempo
+                </p>
               </div>
-              <p className="font-semibold text-xs text-slate-800">
-                PBF &amp; Tagihan
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">
-                Invoice &amp; Jatuh Tempo
-              </p>
-            </div>
-          </Link>
+            </Link>
+          )}
 
           <Link href={bHref("/inventory/kartu-stok")} className="group">
             <div className="p-4 bg-white rounded-xl border border-slate-200 hover:border-teal-500 hover:shadow-md transition-all text-center">

@@ -215,6 +215,22 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // 6. Proteksi Halaman PBF & Pembelian — HANYA UNTUK ROLE OWNER
+  const isPbfRoute =
+    pathname.startsWith("/inventory/pbf") ||
+    pathname.startsWith("/pembelian") ||
+    /^\/b\/[^/]+\/(inventory\/pbf|pembelian)(\/|$)/.test(pathname);
+  if (isPbfRoute && payload.platformRole !== "OWNER") {
+    const accesses = Array.isArray(payload.businessAccesses) ? payload.businessAccesses : [];
+    const firstAccess = accesses[0];
+    const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";
+    const targetUrl =
+      firstAccess?.role === "KASIR"
+        ? `/b/${targetSlug}/pos`
+        : `/b/${targetSlug}/dashboard`;
+    return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
+  }
+
   return withSecurityHeaders(NextResponse.next());
 }
 

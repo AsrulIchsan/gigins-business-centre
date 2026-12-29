@@ -132,6 +132,8 @@ export const DEFAULT_PERMISSIONS: Record<BusinessRole, Permission[]> = {
   ],
   KASIR: [
     "can_stock_opname",
+    "can_edit_price",
+    "can_view_hpp",
   ],
 };
 

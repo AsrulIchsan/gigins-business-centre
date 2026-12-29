@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { PurchaseStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { getSessionFromRequest } from "@/lib/auth";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -76,17 +76,17 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { searchParams } = new URL(request.url);
-    const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
-    const includePhoto = searchParams.get("includePhoto") !== "false";
     const isOwner = session.user.platformRole === "OWNER";
-
-    if (!isOwner && !canAccessBusiness(session, businessSlug)) {
+    if (!isOwner) {
       return NextResponse.json(
-        { success: false, message: "Akses ditolak ke data PBF bisnis ini." },
+        { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+
+    const { searchParams } = new URL(request.url);
+    const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
+    const includePhoto = searchParams.get("includePhoto") !== "false";
 
     const business = await prisma.business.findUnique({ where: { slug: businessSlug } });
     if (!business) {
@@ -197,6 +197,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isOwner = session.user.platformRole === "OWNER";
+    if (!isOwner) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
+        { status: 403 }
+      );
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = createPbfSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -208,13 +216,6 @@ export async function POST(request: NextRequest) {
 
     const body = parsed.data;
     const slug = body.businessSlug || "apotik-tamansari";
-    const isOwner = session.user.platformRole === "OWNER";
-    if (!isOwner && !canAccessBusiness(session, slug)) {
-      return NextResponse.json(
-        { success: false, message: "Akses ditolak ke unit bisnis ini." },
-        { status: 403 }
-      );
-    }
 
     const business = await prisma.business.findUnique({ where: { slug } });
     if (!business) {
@@ -343,6 +344,14 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const isOwner = session.user.platformRole === "OWNER";
+    if (!isOwner) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
+        { status: 403 }
+      );
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = patchPbfSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -359,11 +368,6 @@ export async function PATCH(request: NextRequest) {
     });
     if (!existing) {
       return NextResponse.json({ success: false, message: "Data PBF tidak ditemukan." }, { status: 404 });
-    }
-
-    const isOwner = session.user.platformRole === "OWNER";
-    if (!isOwner && (!existing.business?.slug || !canAccessBusiness(session, existing.business.slug))) {
-      return NextResponse.json({ success: false, message: "Akses ditolak." }, { status: 403 });
     }
 
     const nextTotal = body.totalAmount ?? Number(existing.totalAmount);
@@ -440,6 +444,14 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
+    const isOwner = session.user.platformRole === "OWNER";
+    if (!isOwner) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get("id") || "").trim();
     if (!id) {
@@ -452,11 +464,6 @@ export async function DELETE(request: NextRequest) {
     });
     if (!existing) {
       return NextResponse.json({ success: false, message: "Data PBF tidak ditemukan." }, { status: 404 });
-    }
-
-    const isOwner = session.user.platformRole === "OWNER";
-    if (!isOwner && (!existing.business?.slug || !canAccessBusiness(session, existing.business.slug))) {
-      return NextResponse.json({ success: false, message: "Akses ditolak." }, { status: 403 });
     }
 
     await prisma.$transaction(

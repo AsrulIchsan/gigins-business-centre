@@ -6,17 +6,22 @@ import { usePathname } from "next/navigation";
 import { ShoppingCart, Boxes, Truck, BarChart3, Home } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBusinessStore } from "@/lib/business-store";
+import { useAuth } from "@/lib/use-auth";
 
 export function BottomNav() {
   const pathname = usePathname();
   const { activeBusiness } = useBusinessStore();
+  const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
 
   const navItems = [
     { title: "Home", href: "/", icon: Home },
     { title: "POS Kasir", href: "/pos/mobile", icon: ShoppingCart, highlight: true },
     { title: "Opname HP", href: "/inventory/opname", icon: Boxes },
-    { title: isPharmacy ? "Faktur PBF" : "Faktur Masuk", href: "/pembelian/mobile", icon: Truck },
+    ...(isOwner
+      ? [{ title: isPharmacy ? "Faktur PBF" : "Faktur Masuk", href: "/pembelian/mobile", icon: Truck }]
+      : []),
     { title: "Laporan", href: "/laporan", icon: BarChart3 },
   ];
 

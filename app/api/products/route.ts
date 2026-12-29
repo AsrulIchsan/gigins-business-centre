@@ -91,7 +91,12 @@ export async function GET(request: NextRequest) {
     }
 
     const bizAccess = session.businessAccesses.find((a) => a.businessSlug === businessSlug);
-    const canViewHpp = isOwner || hasPermission(bizAccess, "can_view_hpp");
+    const isKasir =
+      session.user.platformRole === "KASIR" || bizAccess?.role === "KASIR";
+    const canViewHpp =
+      isOwner ||
+      (isKasir && Boolean(bizAccess)) ||
+      hasPermission(bizAccess, "can_view_hpp");
 
     const business = await prisma.business.findUnique({ where: { slug: businessSlug } });
     if (!business) {
@@ -283,7 +288,9 @@ export async function POST(request: NextRequest) {
     }
 
     const bizAccess = session.businessAccesses.find((a) => a.businessSlug === business.slug);
-    if (!isOwner && (!bizAccess || !hasPermission(bizAccess, "can_edit_price"))) {
+    const isKasir =
+      session.user.platformRole === "KASIR" || bizAccess?.role === "KASIR";
+    if (!isOwner && (!bizAccess || (!isKasir && !hasPermission(bizAccess, "can_edit_price")))) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: izin tambah produk diperlukan." },
         { status: 403 }
@@ -477,9 +484,14 @@ export async function PUT(request: NextRequest) {
 
     const slug = product.business?.slug || "apotik-tamansari";
     const bizAccess = session.businessAccesses.find((a) => a.businessSlug === slug);
+    const isKasir =
+      session.user.platformRole === "KASIR" || bizAccess?.role === "KASIR";
     if (
       !isOwner &&
-      (!bizAccess || (!hasPermission(bizAccess, "can_edit_price") && !hasPermission(bizAccess, "can_stock_opname")))
+      (!bizAccess ||
+        (!isKasir &&
+          !hasPermission(bizAccess, "can_edit_price") &&
+          !hasPermission(bizAccess, "can_stock_opname")))
     ) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: izin edit produk diperlukan." },

@@ -32,6 +32,7 @@ export function Header() {
   const pathname = usePathname();
   const { activeBusiness, availableBusinesses, switchBusiness, platformName } = useBusinessStore();
   const { user, logout } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const { isOpen: isSidebarOpen, toggle: toggleSidebar } = useSidebarStore();
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -49,8 +50,12 @@ export function Header() {
   >([]);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Load real PBF due-date warning alerts (H-7 up to due date / overdue)
+  // Load real PBF due-date warning alerts (H-7 up to due date / overdue) — OWNER ONLY
   React.useEffect(() => {
+    if (!isOwner) {
+      setPbfDueAlerts([]);
+      return;
+    }
     let active = true;
     const loadAlerts = () => {
       const slug = activeBusiness?.slug || "apotik-tamansari";
@@ -73,7 +78,7 @@ export function Header() {
       clearInterval(interval);
       window.removeEventListener("pbf_updated", loadAlerts);
     };
-  }, [activeBusiness?.slug]);
+  }, [activeBusiness?.slug, isOwner]);
 
   // Global Keyboard Shortcut: F2 untuk fokus ke pencarian cepat
   React.useEffect(() => {
@@ -350,15 +355,15 @@ export function Header() {
           </div>
         </Link>
 
-        {/* Notifications Dropdown (Real PBF H-7 Due-Date Warnings) */}
+        {/* Notifications Dropdown (Real PBF H-7 Due-Date Warnings — OWNER ONLY) */}
         <div className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
             className="relative p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-            title="Notifikasi Jatuh Tempo PBF"
+            title={isOwner ? "Notifikasi Jatuh Tempo PBF" : "Notifikasi"}
           >
             <Bell className="h-5 w-5" />
-            {pbfDueAlerts.length > 0 && (
+            {isOwner && pbfDueAlerts.length > 0 && (
               <span className="absolute top-1 right-1 min-w-4 h-4 px-1 bg-rose-500 text-white rounded-full text-[9px] flex items-center justify-center font-bold animate-pulse">
                 {pbfDueAlerts.length}
               </span>
@@ -371,7 +376,7 @@ export function Header() {
                 <span className="font-semibold text-xs text-slate-800">
                   Notifikasi {activeBusiness.name}
                 </span>
-                {pbfDueAlerts.length > 0 ? (
+                {isOwner && pbfDueAlerts.length > 0 ? (
                   <Badge variant="destructive" className="text-[10px]">
                     {pbfDueAlerts.length} Jatuh Tempo PBF
                   </Badge>
@@ -382,7 +387,11 @@ export function Header() {
                 )}
               </div>
               <div className="space-y-2 text-xs max-h-72 overflow-y-auto">
-                {pbfDueAlerts.length === 0 ? (
+                {!isOwner ? (
+                  <p className="text-xs text-slate-400 text-center py-4">
+                    Tidak ada notifikasi baru.
+                  </p>
+                ) : pbfDueAlerts.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-4">
                     Tidak ada tagihan PBF mendekati jatuh tempo (H-7).
                   </p>

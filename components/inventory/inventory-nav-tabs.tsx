@@ -6,13 +6,20 @@ import { usePathname } from "next/navigation";
 import { Boxes, ClipboardList, ShoppingBag, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBusinessStore } from "@/lib/business-store";
+import { useAuth } from "@/lib/use-auth";
 
 export function InventoryNavTabs() {
   const pathname = usePathname();
   const { activeBusiness } = useBusinessStore();
+  const { user } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const isDynamic = pathname?.startsWith("/b/");
   const currentSlug = activeBusiness.slug;
+
+  if (!isOwner) {
+    return null;
+  }
 
   const tabs = [
     {

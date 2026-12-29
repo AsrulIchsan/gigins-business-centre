@@ -39,7 +39,8 @@ export default function MasterDataPage() {
     user?.role === "OWNER" ||
     user?.role === "MANAJER" ||
     user?.role === "ADMIN" ||
-    user?.role === "APOTEKER";
+    user?.role === "APOTEKER" ||
+    user?.role === "KASIR";
   const canViewHpp = canEdit;
 
   const [products, setProducts] = useState<MockProduct[]>([]);

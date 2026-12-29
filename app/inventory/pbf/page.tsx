@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   Truck,
   Plus,
@@ -15,8 +16,10 @@ import {
   FileImage,
   Loader2,
   Calendar,
+  ShieldAlert,
 } from "lucide-react";
 import { useBusinessStore } from "@/lib/business-store";
+import { useAuth } from "@/lib/use-auth";
 import { formatRupiah, formatDateIndo } from "@/lib/utils";
 import { compressInvoiceImage } from "@/lib/image-compress";
 import { InventoryNavTabs } from "@/components/inventory/inventory-nav-tabs";
@@ -63,6 +66,8 @@ interface PbfSupplier {
 
 export default function InventoryPbfPage() {
   const { activeBusiness } = useBusinessStore();
+  const { user, isLoading: authLoading } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const slug = activeBusiness.slug || "apotik-tamansari";
 
@@ -94,6 +99,10 @@ export default function InventoryPbfPage() {
   const [previewInvoice, setPreviewInvoice] = useState<PbfInvoice | null>(null);
 
   const fetchPbf = async () => {
+    if (!isOwner) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`/api/inventory/pbf?businessSlug=${encodeURIComponent(slug)}`, {
@@ -112,9 +121,14 @@ export default function InventoryPbfPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!isOwner) {
+      setLoading(false);
+      return;
+    }
     fetchPbf();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [slug, isOwner, authLoading]);
 
   const notifyHeader = () => {
     if (typeof window !== "undefined") {
@@ -303,6 +317,36 @@ export default function InventoryPbfPage() {
       </span>
     );
   };
+
+  if (authLoading) {
+    return (
+      <div className="py-16 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+        Memverifikasi akses...
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    return (
+      <Card className="max-w-lg mx-auto mt-10 border-rose-200 bg-rose-50/50">
+        <CardHeader className="text-center space-y-2">
+          <ShieldAlert className="h-10 w-10 text-rose-600 mx-auto" />
+          <CardTitle className="text-base text-rose-900">Akses Ditolak</CardTitle>
+          <CardDescription className="text-xs text-rose-700">
+            Halaman PBF &amp; Tagihan hanya dapat diakses oleh akun dengan role <strong>OWNER</strong>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex justify-center pb-6">
+          <Link href={`/b/${slug}/master/obat`}>
+            <Button size="sm" variant="outline" className="text-xs">
+              Kembali ke Master Data
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-5">
