@@ -7,7 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { StockTransactionType } from "@prisma/client";
+import { Prisma, StockTransactionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest, canAccessBusiness, hasPermission } from "@/lib/auth";
 import { logActivity } from "@/lib/logger";
@@ -100,62 +100,107 @@ export async function GET(request: NextRequest) {
 
     const q = (searchParams.get("q") || "").trim();
     const limitParam = parseInt(searchParams.get("limit") || "", 10);
-    const take = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 5000) : undefined;
+    const take = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 5000) : null;
 
-    const dbProducts = await prisma.product.findMany({
-      where: {
-        businessId: business.id,
-        isActive: true,
-        ...(q
-          ? {
-              OR: [
-                { name: { contains: q, mode: "insensitive" } },
-                { genericName: { contains: q, mode: "insensitive" } },
-                { barcodes: { some: { barcode: { contains: q, mode: "insensitive" } } } },
-                { category: { name: { contains: q, mode: "insensitive" } } },
-              ],
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-        genericName: true,
-        isConsignment: true,
-        minStock: true,
-        maxStock: true,
-        category: { select: { name: true } },
-        supplier: { select: { name: true } },
-        barcodes: { select: { barcode: true }, take: 1 },
-        productUnits: {
-          select: {
-            id: true,
-            conversionFactor: true,
-            isBaseUnit: true,
-            buyPrice: true,
-            sellPrice: true,
-            unit: { select: { name: true } },
-          },
-          orderBy: { conversionFactor: "asc" },
-        },
-        productBatches: {
-          select: {
-            id: true,
-            batchNumber: true,
-            expiredDate: true,
-            quantity: true,
-            buyPrice: true,
-          },
-          orderBy: { expiredDate: "asc" },
-        },
-      },
-      orderBy: { name: "asc" },
-      ...(take ? { take } : {}),
-    });
+    const searchClause = q
+      ? Prisma.sql`AND (
+          p.name ILIKE ${`%${q}%`}
+          OR COALESCE(p."genericName", '') ILIKE ${`%${q}%`}
+          OR COALESCE(c.name, '') ILIKE ${`%${q}%`}
+          OR EXISTS (
+            SELECT 1 FROM "ProductBarcode" pb2
+            WHERE pb2."productId" = p.id AND pb2.barcode ILIKE ${`%${q}%`}
+          )
+        )`
+      : Prisma.empty;
+    const limitClause = take ? Prisma.sql`LIMIT ${take}` : Prisma.empty;
 
-    const mapped = dbProducts.map((p) => {
-      const baseUnitObj = p.productUnits.find((u) => u.isBaseUnit) || p.productUnits[0];
-      const totalStock = p.productBatches.reduce((sum, b) => sum + Number(b.quantity), 0);
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        name: string;
+        genericName: string | null;
+        category: string | null;
+        barcode: string | null;
+        isConsignment: boolean;
+        supplierName: string | null;
+        minStock: unknown;
+        maxStock: unknown;
+        units: Array<{
+          id: string;
+          unitName: string;
+          conversionFactor: number;
+          isBaseUnit: boolean;
+          buyPrice: number;
+          sellPrice: number;
+        }>;
+        batches: Array<{
+          id: string;
+          batchNumber: string;
+          expiredDate: string;
+          quantity: number;
+          buyPrice: number;
+        }>;
+      }>
+    >(Prisma.sql`
+      SELECT
+        p.id,
+        p.name,
+        p."genericName",
+        c.name AS category,
+        bc.barcode,
+        p."isConsignment",
+        s.name AS "supplierName",
+        p."minStock",
+        p."maxStock",
+        COALESCE(pu_agg.units, '[]'::json) AS units,
+        COALESCE(pb_agg.batches, '[]'::json) AS batches
+      FROM "Product" p
+      LEFT JOIN "ProductCategory" c ON c.id = p."categoryId"
+      LEFT JOIN "Supplier" s ON s.id = p."supplierId"
+      LEFT JOIN LATERAL (
+        SELECT barcode FROM "ProductBarcode" WHERE "productId" = p.id LIMIT 1
+      ) bc ON true
+      LEFT JOIN LATERAL (
+        SELECT json_agg(
+          json_build_object(
+            'id', pu.id,
+            'unitName', u.name,
+            'conversionFactor', pu."conversionFactor"::float8,
+            'isBaseUnit', pu."isBaseUnit",
+            'buyPrice', pu."buyPrice"::float8,
+            'sellPrice', pu."sellPrice"::float8
+          ) ORDER BY pu."conversionFactor" ASC
+        ) AS units
+        FROM "ProductUnit" pu
+        JOIN "Unit" u ON u.id = pu."unitId"
+        WHERE pu."productId" = p.id
+      ) pu_agg ON true
+      LEFT JOIN LATERAL (
+        SELECT json_agg(
+          json_build_object(
+            'id', b.id,
+            'batchNumber', b."batchNumber",
+            'expiredDate', to_char(b."expiredDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            'quantity', b.quantity::float8,
+            'buyPrice', b."buyPrice"::float8
+          ) ORDER BY b."expiredDate" ASC
+        ) AS batches
+        FROM "ProductBatch" b
+        WHERE b."productId" = p.id
+      ) pb_agg ON true
+      WHERE p."businessId" = ${business.id}
+        AND p."isActive" = true
+        ${searchClause}
+      ORDER BY p.name ASC
+      ${limitClause}
+    `);
+
+    const mapped = rows.map((p) => {
+      const unitsRaw = Array.isArray(p.units) ? p.units : [];
+      const batchesRaw = Array.isArray(p.batches) ? p.batches : [];
+      const baseUnitObj = unitsRaw.find((u) => u.isBaseUnit) || unitsRaw[0];
+      const totalStock = batchesRaw.reduce((sum, b) => sum + Number(b.quantity), 0);
       const baseBuy = baseUnitObj ? Number(baseUnitObj.buyPrice) : 0;
       const baseSell = baseUnitObj ? Number(baseUnitObj.sellPrice) : 0;
       const marginPct = baseBuy > 0 ? Math.round(((baseSell - baseBuy) / baseBuy) * 100) : 25;
@@ -164,26 +209,26 @@ export async function GET(request: NextRequest) {
         id: p.id,
         name: p.name,
         genericName: p.genericName || "",
-        category: p.category?.name || "Umum",
-        barcode: p.barcodes[0]?.barcode || "",
+        category: p.category || "Umum",
+        barcode: p.barcode || "",
         isConsignment: p.isConsignment,
-        supplierName: p.supplier?.name || "-",
+        supplierName: p.supplierName || "-",
         minStock: Number(p.minStock),
         maxStock: Number(p.maxStock),
-        baseUnit: baseUnitObj?.unit?.name || "Tablet",
+        baseUnit: baseUnitObj?.unitName || "Tablet",
         defaultMarginPct: canViewHpp ? marginPct : 0,
-        units: p.productUnits.map((u) => ({
+        units: unitsRaw.map((u) => ({
           id: u.id,
-          unitName: u.unit.name,
+          unitName: u.unitName,
           conversionFactor: Number(u.conversionFactor),
           isBaseUnit: u.isBaseUnit,
           buyPrice: canViewHpp ? Number(u.buyPrice) : 0,
           sellPrice: Number(u.sellPrice),
         })),
-        batches: p.productBatches.map((b) => ({
+        batches: batchesRaw.map((b) => ({
           id: b.id,
           batchNumber: b.batchNumber,
-          expiredDate: b.expiredDate.toISOString(),
+          expiredDate: b.expiredDate,
           quantity: Number(b.quantity),
           buyPrice: canViewHpp ? Number(b.buyPrice) : 0,
         })),
