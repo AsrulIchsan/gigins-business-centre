@@ -1081,19 +1081,16 @@ export default function PosPage() {
         window.history.replaceState({}, "", window.location.pathname);
       }
 
-      // Save to client localStorage backup for resilient real-time history
+      // Clear legacy local backup cache & notify open tabs to re-fetch from Neon Postgres
       if (typeof window !== "undefined") {
         try {
-          const raw = localStorage.getItem("gigins_recent_pos_sales");
-          const existing = raw ? JSON.parse(raw) : [];
-          const updated = [saleRecord, ...existing.filter((s: any) => s.saleNumber !== saleNumber)].slice(0, 50);
-          localStorage.setItem("gigins_recent_pos_sales", JSON.stringify(updated));
+          localStorage.removeItem("gigins_recent_pos_sales");
           localStorage.setItem("last_pos_sale_sync", Date.now().toString());
         } catch {}
 
         try {
           const ch = new BroadcastChannel("pos_sales_sync");
-          ch.postMessage({ saleNumber, sale: saleRecord, timestamp: Date.now() });
+          ch.postMessage({ saleNumber, timestamp: Date.now() });
           ch.close();
         } catch {}
       }

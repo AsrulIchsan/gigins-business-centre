@@ -233,30 +233,19 @@ export default function PosOrderHistory({
       isInitialLoadRef.current = false;
       setOnlineOrders(fetchedOnline);
 
-      // 2. Fetch POS Sales
+      // 2. Fetch POS Sales (Neon Postgres is the single source of truth)
       const resPos = await fetch(`/api/pos/sales?businessSlug=${businessSlug}&${cacheBust}`, {
         cache: "no-store",
       });
       const dataPos = await resPos.json();
       if (dataPos.success && Array.isArray(dataPos.sales)) {
-        let mergedSales: PosSaleRecord[] = [...dataPos.sales];
-        // Merge with client localStorage backup if any for zero-latency local sales
+        // Clear any legacy client-side backup cache so deleted/test sales never reappear
         if (typeof window !== "undefined") {
           try {
-            const localBackup = localStorage.getItem("gigins_recent_pos_sales");
-            if (localBackup) {
-              const parsed: PosSaleRecord[] = JSON.parse(localBackup);
-              if (Array.isArray(parsed)) {
-                for (const s of parsed) {
-                  if (!mergedSales.some((m) => m.saleNumber === s.saleNumber)) {
-                    mergedSales.unshift(s);
-                  }
-                }
-              }
-            }
+            localStorage.removeItem("gigins_recent_pos_sales");
           } catch {}
         }
-        setPosSales(mergedSales);
+        setPosSales(dataPos.sales);
       }
 
       setLastSyncTime(new Date());
@@ -306,18 +295,12 @@ export default function PosOrderHistory({
       };
     } catch {}
 
-    try {
-      posSyncChannel = new BroadcastChannel("pos_sales_sync");
-      posSyncChannel.onmessage = (event) => {
-        if (event.data?.sale) {
-          setPosSales((prev) => {
-            if (prev.some((s) => s.saleNumber === event.data.sale.saleNumber)) return prev;
-            return [event.data.sale, ...prev];
-          });
-        }
-        fetchAllOrders(true);
-      };
-    } catch {}
+      try {
+        posSyncChannel = new BroadcastChannel("pos_sales_sync");
+        posSyncChannel.onmessage = () => {
+          fetchAllOrders(true);
+        };
+      } catch {}
 
     const handleStorage = (e: StorageEvent) => {
       if (
@@ -620,20 +603,6 @@ export default function PosOrderHistory({
 
       if (isPOS) {
         setPosSales((prev) => prev.filter((s) => s.id !== order.id && s.saleNumber !== order.orderNumber));
-        if (typeof window !== "undefined") {
-          try {
-            const raw = localStorage.getItem("gigins_recent_pos_sales");
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed)) {
-                localStorage.setItem(
-                  "gigins_recent_pos_sales",
-                  JSON.stringify(parsed.filter((s: any) => s.saleNumber !== order.orderNumber))
-                );
-              }
-            }
-          } catch {}
-        }
       } else {
         setOnlineOrders((prev) => prev.filter((o) => o.id !== order.id && o.orderNumber !== order.orderNumber));
         knownOnlineOrderIdsRef.current.delete(order.id);
