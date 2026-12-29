@@ -11,28 +11,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
-import { jwtVerify } from "jose/jwt/verify";
+import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { INITIAL_PRODUCTS } from "@/lib/mock-data";
 import type { PharmacyStockItem, AiPharmacistResponse, DrugClass } from "@/lib/ai-pharmacist";
 
 export const dynamic = "force-dynamic";
-
-// ─── Auth Helper ─────────────────────────────────────────────────────────────
-
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.NEXTAUTH_SECRET || "tamansari-pharmacy-super-secret-key-2026-gigin"
-);
-
-async function getSessionUser(req: NextRequest) {
-  const token = req.cookies.get("session_token")?.value;
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload;
-  } catch {
-    return null;
-  }
-}
 
 // ─── Drug class inference based on category name ─────────────────────────────
 
@@ -79,7 +63,42 @@ function inferDrugClass(category: string, genericName?: string): DrugClass {
 
 // ─── Build stock context for Gemini ──────────────────────────────────────────
 
-function buildStockList(): PharmacyStockItem[] {
+async function buildStockList(businessSlug: string): Promise<PharmacyStockItem[]> {
+  try {
+    const business = await prisma.business.findUnique({ where: { slug: businessSlug } });
+    if (business) {
+      const dbProducts = await prisma.product.findMany({
+        where: { businessId: business.id, isActive: true },
+        include: {
+          category: true,
+          productUnits: { include: { unit: true }, orderBy: { conversionFactor: "asc" } },
+          productBatches: true,
+        },
+      });
+      const liveItems = dbProducts
+        .map((p) => {
+          const totalStock = p.productBatches.reduce((sum, b) => sum + Number(b.quantity), 0);
+          const baseUnit = p.productUnits.find((u) => u.isBaseUnit) || p.productUnits[0];
+          return {
+            productId: p.id,
+            name: p.name,
+            genericName: p.genericName || "",
+            category: p.category?.name || "Umum",
+            description: p.genericName || undefined,
+            indication: undefined,
+            drugClass: inferDrugClass(p.category?.name || "", p.genericName || undefined),
+            sellingPrice: baseUnit ? Number(baseUnit.sellPrice) : 0,
+            totalStock,
+            baseUnit: baseUnit?.unit?.name || "Pcs",
+          };
+        })
+        .filter((item) => item.totalStock > 0);
+      if (liveItems.length > 0) return liveItems;
+    }
+  } catch {
+    // Fallback to INITIAL_PRODUCTS if DB unavailable
+  }
+
   return INITIAL_PRODUCTS.filter((p) => p.totalStock > 0).map((p) => ({
     productId: p.id,
     name: p.name,
@@ -158,17 +177,24 @@ export async function POST(
   { params }: { params: { businessSlug: string } }
 ) {
   try {
-    // 1. Autentikasi
-    const user = await getSessionUser(request);
-    if (!user) {
+    // 1. Autentikasi & Otorisasi Bisnis
+    const session = await getSessionFromRequest(request);
+    if (!session) {
       return NextResponse.json(
         { success: false, message: "Sesi tidak valid. Silakan login kembali." },
         { status: 401 }
       );
     }
 
-    // 2. Validasi bisnis PHARMACY
+    // 2. Validasi bisnis PHARMACY & akses user
     const { businessSlug } = params;
+    if (!canAccessBusiness(session, businessSlug)) {
+      return NextResponse.json(
+        { success: false, message: "Anda tidak memiliki akses ke unit bisnis ini." },
+        { status: 403 }
+      );
+    }
+
     const isPharmacyBusiness =
       businessSlug.includes("apotik") ||
       businessSlug.includes("pharmacy") ||
@@ -212,8 +238,8 @@ export async function POST(
       );
     }
 
-    // 5. Build stock context
-    const stockList = buildStockList();
+    // 5. Build live stock context from Neon Postgres
+    const stockList = await buildStockList(businessSlug);
     const systemInstruction = buildSystemInstruction(stockList);
 
     // 6. Build multi-turn contents for Gemini
@@ -242,13 +268,12 @@ Berikan saran ramah kasual dan rekomendasi obat yang cocok dari stok Apotik Tama
       ],
     });
 
-    // 7. Call Gemini API with fallback models
+    // 7. Call Gemini API with verified models
     const ai = new GoogleGenAI({ apiKey: geminiApiKey });
     const candidateModels = [
-      "gemini-3.5-flash",
-      "gemini-3.8-flash",
-      "gemini-3.1-flash-lite",
       "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-2.5-flash-lite",
     ];
 
     let rawText = "";

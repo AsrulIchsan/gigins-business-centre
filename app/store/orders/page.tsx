@@ -88,8 +88,9 @@ export default function StoreCustomerOrdersPage() {
     try {
       const isOrderNum = q.toUpperCase().includes("ORD-");
       const cacheBuster = `_t=${Date.now()}`;
+      const phoneParam = customer?.phone ? `&phone=${encodeURIComponent(customer.phone)}` : "";
       const url = isOrderNum
-        ? `/api/online-orders?orderNumber=${encodeURIComponent(q)}&${cacheBuster}`
+        ? `/api/online-orders?orderNumber=${encodeURIComponent(q)}${phoneParam}&${cacheBuster}`
         : `/api/online-orders?phone=${encodeURIComponent(q)}&${cacheBuster}`;
 
       const res = await fetch(url, {

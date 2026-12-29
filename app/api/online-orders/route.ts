@@ -1,5 +1,17 @@
+/**
+ * API /api/online-orders
+ * Backed by Neon Postgres (Prisma OnlineOrder / OnlineOrderItem).
+ * - Staff list/update/PROCESS_TO_POS requires verified JWT session + business access.
+ * - Public CREATE_ORDER is allowed for Webstore checkout with strict Zod validation.
+ * - Public single-order tracking requires matching orderNumber AND phone digits.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { OnlineChannel, OnlineOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { STORE_PRODUCTS } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -7,78 +19,86 @@ export const revalidate = 0;
 
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
-  "Pragma": "no-cache",
-  "Expires": "0",
+  Pragma: "no-cache",
+  Expires: "0",
 };
 
-const FALLBACK_ORDERS = [
-  {
-    id: "ord-internal-01",
-    orderNumber: "ORD-WEB-20261116-001",
-    channel: "WEBSTORE_INTERNAL",
-    channelLabel: "Webstore Apotik Tamansari",
-    customerName: "Rina Marlina",
-    phone: "08122334455",
-    items: [
-      { id: "item-1", productName: "Sanmol 500mg (Paracetamol)", qty: 2, unitName: "Strip", price: 5000, subtotal: 10000 },
-      { id: "item-2", productName: "Cetirizine 10mg Novell", qty: 1, unitName: "Strip", price: 11000, subtotal: 11000 },
-    ],
-    totalAmount: 21000,
-    status: "PENDING",
-    notes: "Pengiriman Instan (Gosend) - Resep Dokter",
-    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "ord-kd-02",
-    orderNumber: "ORD-KD-20261116-002",
-    channel: "KLIKDOKTER",
-    channelLabel: "KlikDokter Merchant",
-    customerName: "Dedi Supardi",
-    phone: "08571239988",
-    items: [
-      { id: "item-3", productName: "Amoxicillin 500mg Hexpharm", qty: 2, unitName: "Strip", price: 8000, subtotal: 16000 },
-      { id: "item-4", productName: "Vitamin C 500mg IPI", qty: 1, unitName: "Pot", price: 9500, subtotal: 9500 },
-    ],
-    totalAmount: 25500,
-    status: "PROCESSING",
-    notes: "Pesanan Tebus Resep Online KlikDokter #KD-88124",
-    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "ord-mkt-03",
-    orderNumber: "ORD-MKT-20261116-003",
-    channel: "MARKETPLACE",
-    channelLabel: "Marketplace (Shopee / Tokopedia)",
-    customerName: "Siti Aminah",
-    phone: "08961234567",
-    items: [
-      { id: "item-5", productName: "Madu Herbal TJ Murni 150g", qty: 2, unitName: "Botol", price: 25000, subtotal: 50000 },
-      { id: "item-6", productName: "Minyak Kayu Putih Cap Lang 60ml", qty: 1, unitName: "Botol", price: 22000, subtotal: 22000 },
-    ],
-    totalAmount: 72000,
-    status: "COMPLETED",
-    notes: "Pengiriman Reguler J&T #JT99281726",
-    createdAt: new Date(Date.now() - 120 * 60 * 1000).toISOString(),
-  },
-  {
-    id: "ord-internal-04",
-    orderNumber: "ORD-WEB-20261116-004",
-    channel: "WEBSTORE_INTERNAL",
-    channelLabel: "Webstore Apotik Tamansari",
-    customerName: "Budi Santoso (Member Gold)",
-    phone: "081234567890",
-    items: [
-      { id: "item-7", productName: "Imboost Force Strip", qty: 3, unitName: "Strip", price: 38500, subtotal: 115500 },
-    ],
-    totalAmount: 115500,
-    status: "PENDING",
-    notes: "Ambil di Apotek (Pick-Up Counter)",
-    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-  },
-];
+const orderItemSchema = z.object({
+  productId: z.string().max(120).optional(),
+  productName: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(200).optional(),
+  qty: z.number().positive().max(1000).optional(),
+  quantity: z.number().positive().max(1000).optional(),
+  unitName: z.string().max(80).optional(),
+  unit: z.string().max(80).optional(),
+  price: z.number().nonnegative().max(100000000).optional(),
+  subtotal: z.number().nonnegative().max(1000000000).optional(),
+});
 
-// Global in-memory list for live updates between customer webstore & cashier
-const liveOrders: any[] = [...FALLBACK_ORDERS];
+const createOrderSchema = z.object({
+  action: z.string().optional(),
+  businessSlug: z.string().max(120).optional(),
+  customerName: z.string().trim().min(1, "Nama pemesan wajib diisi").max(150),
+  phone: z.string().trim().min(6, "Nomor HP wajib diisi").max(40),
+  address: z.string().trim().max(500).optional(),
+  email: z.string().trim().email().max(200).optional().or(z.literal("")),
+  shippingMethod: z.string().max(150).optional(),
+  paymentMethod: z.string().max(100).optional(),
+  paymentProof: z.string().max(2_500_000).nullable().optional(),
+  notes: z.string().max(1000).optional(),
+  shippingCost: z.number().nonnegative().max(1000000).optional(),
+  items: z.array(orderItemSchema).min(1, "Minimal 1 produk harus dipesan").max(100),
+  totalAmount: z.number().nonnegative().max(1000000000).optional(),
+});
+
+function formatChannelLabel(channel: string): string {
+  switch (channel) {
+    case "WEBSTORE_INTERNAL":
+    case "WEBSTORE":
+      return "Webstore Apotik Tamansari";
+    case "KLIKDOKTER":
+      return "KlikDokter Merchant";
+    case "MARKETPLACE":
+      return "Marketplace";
+    default:
+      return "Katalog Internal";
+  }
+}
+
+function mapDbOrder(ord: any) {
+  const payload = (ord.rawPayload && typeof ord.rawPayload === "object" ? ord.rawPayload : {}) as Record<string, any>;
+  return {
+    id: ord.id,
+    orderNumber: ord.orderNumber,
+    channel: ord.channel,
+    channelLabel: formatChannelLabel(ord.channel),
+    customerName: payload.customerName || ord.customer?.name || "Pelanggan Online",
+    phone: payload.phone || ord.customer?.phone || "-",
+    customerAddress: payload.address || ord.customer?.address || "-",
+    shippingMethod: payload.shippingMethod || "Kurir Apotek",
+    paymentMethod: payload.paymentMethod || "QRIS",
+    paymentProof: payload.paymentProof || null,
+    paymentProofUploadedAt: payload.paymentProofUploadedAt || null,
+    items: (ord.items || []).map((it: any) => ({
+      id: it.id,
+      productId: it.productId || undefined,
+      productName: it.productName,
+      qty: Number(it.quantity),
+      unitName: it.unitName || "Pcs",
+      price: Number(it.sellPrice),
+      subtotal: Number(it.subtotal),
+    })),
+    totalAmount: Number(ord.totalAmount),
+    status: ord.status,
+    notes: ord.notes || "",
+    createdAt: ord.createdAt.toISOString(),
+    updatedAt: ord.updatedAt.toISOString(),
+  };
+}
+
+function normalizePhone(raw: string): string {
+  return (raw || "").replace(/[^0-9]/g, "");
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -89,99 +109,115 @@ export async function GET(request: NextRequest) {
     const orderNumber = searchParams.get("orderNumber");
     const phone = searchParams.get("phone");
 
-    // Single order lookup (e.g. for customer tracking page)
+    const session = await getSessionFromRequest(request);
+
+    // Public single-order lookup for customer tracking (requires matching orderNumber AND phone unless staff)
     if (orderNumber) {
-      const single = liveOrders.find((o) => o.orderNumber.toLowerCase() === orderNumber.toLowerCase());
-      if (single) {
-        return NextResponse.json({ success: true, order: single }, { headers: NO_CACHE_HEADERS });
-      }
-    }
-
-    // Cari businessId berdasarkan slug jika DB terhubung
-    let dbOrders: any[] = [];
-    try {
-      const business = await prisma.business.findUnique({
-        where: { slug: businessSlug },
-        select: { id: true },
+      const dbOrder = await prisma.onlineOrder.findUnique({
+        where: { orderNumber: orderNumber.trim() },
+        include: { items: true, customer: true, business: true },
       });
-
-      if (business) {
-        dbOrders = await prisma.onlineOrder.findMany({
-          where: {
-            businessId: business.id,
-            ...(channel && channel !== "ALL" ? { channel: channel as any } : {}),
-            ...(status && status !== "ALL" ? { status: status as any } : {}),
-          },
-          include: {
-            items: true,
-            customer: true,
-          },
-          orderBy: { createdAt: "desc" },
-        });
+      if (!dbOrder) {
+        return NextResponse.json(
+          { success: false, message: "Pesanan tidak ditemukan." },
+          { status: 404, headers: NO_CACHE_HEADERS }
+        );
       }
-    } catch {
-      // Prisma offline or unseeded
-    }
 
-    if (dbOrders && dbOrders.length > 0) {
-      const mapped = dbOrders.map((ord) => ({
-        id: ord.id,
-        orderNumber: ord.orderNumber,
-        channel: ord.channel,
-        channelLabel:
-          ord.channel === "WEBSTORE_INTERNAL"
-            ? "Webstore Apotik Tamansari"
-            : ord.channel === "KLIKDOKTER"
-            ? "KlikDokter Merchant"
-            : ord.channel === "MARKETPLACE"
-            ? "Marketplace"
-            : "Katalog Internal",
-        customerName: ord.customer?.name || "Pelanggan Online",
-        phone: ord.customer?.phone || "-",
-        items: ord.items.map((it: any) => ({
-          id: it.id,
-          productName: it.productName,
-          qty: Number(it.qty),
-          unitName: it.unitName,
-          price: Number(it.price),
-          subtotal: Number(it.subtotal),
-        })),
-        totalAmount: Number(ord.totalAmount),
-        status: ord.status,
-        notes: ord.notes || "",
-        createdAt: ord.createdAt.toISOString(),
-      }));
+      if (!session) {
+        const cleanQueryPhone = normalizePhone(phone || "");
+        const mapped = mapDbOrder(dbOrder);
+        const cleanOrderPhone = normalizePhone(mapped.phone);
+        if (!cleanQueryPhone || cleanQueryPhone.length < 6 || !cleanOrderPhone.endsWith(cleanQueryPhone.slice(-6))) {
+          return NextResponse.json(
+            { success: false, message: "Autentikasi staf atau verifikasi nomor HP pemesan diperlukan." },
+            { status: 401, headers: NO_CACHE_HEADERS }
+          );
+        }
+        return NextResponse.json(
+          { success: true, order: mapped },
+          { headers: NO_CACHE_HEADERS }
+        );
+      }
+
+      if (
+        session.user.platformRole !== "OWNER" &&
+        dbOrder.business?.slug &&
+        !canAccessBusiness(session, dbOrder.business.slug)
+      ) {
+        return NextResponse.json(
+          { success: false, message: "Akses ditolak." },
+          { status: 403, headers: NO_CACHE_HEADERS }
+        );
+      }
 
       return NextResponse.json(
-        { success: true, source: "database", orders: mapped },
+        { success: true, order: mapDbOrder(dbOrder) },
         { headers: NO_CACHE_HEADERS }
       );
     }
 
-    // Filter fallback/live orders
-    let result = [...liveOrders];
-    if (channel && channel !== "ALL") {
-      result = result.filter((o) => o.channel === channel);
+    // Customer "Pesanan Saya" lookup by exact phone (when logged in on webstore without staff session)
+    if (!session && phone && normalizePhone(phone).length >= 8) {
+      const cleanPhone = normalizePhone(phone);
+      const orders = await prisma.onlineOrder.findMany({
+        include: { items: true, customer: true },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      });
+      const matched = orders
+        .map(mapDbOrder)
+        .filter((o) => normalizePhone(o.phone) === cleanPhone);
+      return NextResponse.json(
+        { success: true, source: "database", orders: matched },
+        { headers: NO_CACHE_HEADERS }
+      );
     }
-    if (status && status !== "ALL") {
-      result = result.filter((o) => o.status === status);
+
+    // Full order list requires authenticated staff session
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan untuk melihat daftar pesanan." },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      );
     }
-    if (phone && phone.trim()) {
-      const cleanPhone = phone.replace(/[^0-9]/g, "");
-      result = result.filter((o) => o.phone.replace(/[^0-9]/g, "").includes(cleanPhone));
+
+    if (session.user.platformRole !== "OWNER" && !canAccessBusiness(session, businessSlug)) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak ke pesanan bisnis ini." },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
     }
+
+    const business = await prisma.business.findUnique({
+      where: { slug: businessSlug },
+      select: { id: true },
+    });
+
+    const where: any = {};
+    if (business) where.businessId = business.id;
+    if (channel && channel !== "ALL") where.channel = channel as OnlineChannel;
+    if (status && status !== "ALL") where.status = status as OnlineOrderStatus;
+
+    const dbOrders = await prisma.onlineOrder.findMany({
+      where,
+      include: { items: true, customer: true },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
 
     return NextResponse.json(
       {
         success: true,
-        source: "fallback_seed",
-        orders: result,
+        source: "database",
+        orders: dbOrders.map(mapDbOrder),
       },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (error: any) {
+    console.error("[API OnlineOrders GET Error]", error?.message || error);
     return NextResponse.json(
-      { success: false, message: error.message || "Failed to load orders" },
+      { success: false, message: "Gagal memuat daftar pesanan online." },
       { status: 500 }
     );
   }
@@ -189,90 +225,113 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { orderId, orderNumber, status, paymentProof } = body;
+    const body = await request.json().catch(() => null);
+    const { orderId, orderNumber, status, paymentProof, phone } = body || {};
 
     if (!orderId && !orderNumber) {
       return NextResponse.json(
-        { success: false, message: "orderId or orderNumber is required" },
+        { success: false, message: "orderId atau orderNumber wajib diisi." },
         { status: 400 }
       );
     }
 
-    // Find in liveOrders
-    let target = liveOrders.find(
-      (o) =>
-        (orderId && o.id === orderId) ||
-        (orderNumber && o.orderNumber.toLowerCase() === orderNumber.toLowerCase())
-    );
+    const dbOrder = await prisma.onlineOrder.findFirst({
+      where: {
+        OR: [
+          ...(orderId ? [{ id: String(orderId) }] : []),
+          ...(orderNumber ? [{ orderNumber: String(orderNumber) }] : []),
+        ],
+      },
+      include: { customer: true, items: true, business: true },
+    });
 
-    if (!target) {
-      try {
-        const dbOrder = await prisma.onlineOrder.findFirst({
-          where: {
-            OR: [
-              ...(orderId ? [{ id: orderId }] : []),
-              ...(orderNumber ? [{ orderNumber }] : []),
-            ],
-          },
-          include: { customer: true, items: true },
-        });
-        if (dbOrder) {
-          const updated = await prisma.onlineOrder.update({
-            where: { id: dbOrder.id },
-            data: { ...(status ? { status: status as any } : {}) },
-            include: { customer: true, items: true },
-          });
-          return NextResponse.json(
-            {
-              success: true,
-              message: `Pesanan ${updated.orderNumber} berhasil diperbarui. Status: ${updated.status}`,
-              order: updated,
-            },
-            { headers: NO_CACHE_HEADERS }
-          );
-        }
-      } catch {}
-
+    if (!dbOrder) {
       return NextResponse.json(
-        { success: false, message: "Pesanan tidak ditemukan" },
+        { success: false, message: "Pesanan tidak ditemukan." },
         { status: 404 }
       );
     }
 
-    if (status) {
-      target.status = status;
-    }
-    if (paymentProof) {
-      target.paymentProof = paymentProof;
-      target.paymentProofUploadedAt = new Date().toISOString();
-    }
-    target.updatedAt = new Date().toISOString();
+    const session = await getSessionFromRequest(request);
+    const existingPayload =
+      dbOrder.rawPayload && typeof dbOrder.rawPayload === "object"
+        ? (dbOrder.rawPayload as Record<string, any>)
+        : {};
 
-    try {
-      if (target.id && !target.id.startsWith("ord-web-")) {
-        await prisma.onlineOrder.update({
-          where: { id: target.id },
-          data: {
-            ...(status ? { status } : {}),
-          },
-        });
+    // Authorization check
+    if (!session) {
+      // Allow ONLY payment proof upload by matching customer phone (never status change!)
+      if (status) {
+        return NextResponse.json(
+          { success: false, message: "Autentikasi staf diperlukan untuk mengubah status pesanan." },
+          { status: 401 }
+        );
       }
-    } catch {
-      // Ignore if mock ID
+      const orderPhone = normalizePhone(existingPayload.phone || dbOrder.customer?.phone || "");
+      const providedPhone = normalizePhone(String(phone || ""));
+      if (!paymentProof || !providedPhone || orderPhone !== providedPhone) {
+        return NextResponse.json(
+          { success: false, message: "Verifikasi nomor HP pemesan diperlukan untuk unggah bukti bayar." },
+          { status: 401 }
+        );
+      }
+    } else if (
+      session.user.platformRole !== "OWNER" &&
+      dbOrder.business?.slug &&
+      !canAccessBusiness(session, dbOrder.business.slug)
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak." },
+        { status: 403 }
+      );
     }
+
+    const allowedStatuses: OnlineOrderStatus[] = [
+      "PENDING",
+      "CONFIRMED",
+      "PROCESSING",
+      "SHIPPED",
+      "COMPLETED",
+      "CANCELLED",
+    ];
+    if (status && !allowedStatuses.includes(status)) {
+      return NextResponse.json(
+        { success: false, message: "Status pesanan tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const updatedPayload = {
+      ...existingPayload,
+      ...(paymentProof
+        ? {
+            paymentProof: String(paymentProof).slice(0, 2_500_000),
+            paymentProofUploadedAt: new Date().toISOString(),
+          }
+        : {}),
+    };
+
+    const updated = await prisma.onlineOrder.update({
+      where: { id: dbOrder.id },
+      data: {
+        ...(status ? { status: status as OnlineOrderStatus } : {}),
+        rawPayload: updatedPayload,
+      },
+      include: { customer: true, items: true },
+    });
 
     return NextResponse.json(
       {
         success: true,
-        message: `Pesanan ${target.orderNumber} berhasil diperbarui. Status: ${target.status}`,
-        order: target,
+        message: `Pesanan ${updated.orderNumber} berhasil diperbarui. Status: ${updated.status}`,
+        order: mapDbOrder(updated),
       },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (error: any) {
+    console.error("[API OnlineOrders PATCH Error]", error?.message || error);
     return NextResponse.json(
-      { success: false, message: error.message || "Failed to update order" },
+      { success: false, message: "Gagal memperbarui pesanan online." },
       { status: 500 }
     );
   }
@@ -280,83 +339,167 @@ export async function PATCH(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { orderId, businessSlug = "apotik-tamansari", action } = body;
+    const rawBody = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object") {
+      return NextResponse.json({ success: false, message: "Payload tidak valid." }, { status: 400 });
+    }
 
+    const { orderId, businessSlug = "apotik-tamansari", action } = rawBody;
+
+    // Staff action: route order into POS
     if (action === "PROCESS_TO_POS") {
-      try {
-        await prisma.onlineOrder.update({
-          where: { id: orderId },
-          data: { status: "PROCESSING" },
-        });
-      } catch {
-        // Mock fallback
+      const session = await getSessionFromRequest(request);
+      if (!session) {
+        return NextResponse.json(
+          { success: false, message: "Autentikasi staf diperlukan." },
+          { status: 401 }
+        );
+      }
+      if (session.user.platformRole !== "OWNER" && !canAccessBusiness(session, businessSlug)) {
+        return NextResponse.json(
+          { success: false, message: "Akses ditolak." },
+          { status: 403 }
+        );
+      }
+      if (!orderId) {
+        return NextResponse.json(
+          { success: false, message: "orderId wajib diisi." },
+          { status: 400 }
+        );
       }
 
-      const target = liveOrders.find((o) => o.id === orderId);
-      if (target) {
-        target.status = "PROCESSING";
-        target.updatedAt = new Date().toISOString();
-      }
+      const updated = await prisma.onlineOrder.update({
+        where: { id: String(orderId) },
+        data: { status: OnlineOrderStatus.PROCESSING },
+      });
 
       return NextResponse.json({
         success: true,
-        message: `Pesanan ${orderId} telah diarahkan ke Kasir POS Apotik Tamansari.`,
-        posUrl: `/b/${businessSlug}/pos?onlineOrderId=${orderId}`,
+        message: `Pesanan ${updated.orderNumber} telah diarahkan ke Kasir POS.`,
+        posUrl: `/b/${businessSlug}/pos?onlineOrderId=${updated.orderNumber}`,
       });
     }
 
-    // CREATE NEW ONLINE ORDER FROM WEBSTORE
-    if (action === "CREATE_ORDER" || body.items) {
-      const now = new Date();
-      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-      const randomSuffix = Math.floor(100 + Math.random() * 900);
-      const newOrderNumber = `ORD-WEB-${dateStr}-${randomSuffix}`;
-      const newOrderId = `ord-web-${Date.now()}`;
-
-      const newOrder = {
-        id: newOrderId,
-        orderNumber: newOrderNumber,
-        channel: "WEBSTORE_INTERNAL",
-        channelLabel: "Webstore Apotik Tamansari",
-        customerName: body.customerName || "Pelanggan Online",
-        phone: body.phone || "-",
-        customerAddress: body.address || "-",
-        shippingMethod: body.shippingMethod || "Kurir Instan Apotik",
-        paymentMethod: body.paymentMethod || "QRIS",
-        paymentProof: body.paymentProof || null,
-        paymentProofUploadedAt: body.paymentProof ? now.toISOString() : null,
-        items: (body.items || []).map((it: any, idx: number) => ({
-          id: `item-${Date.now()}-${idx}`,
-          productName: it.productName || it.name,
-          qty: Number(it.qty || it.quantity || 1),
-          unitName: it.unitName || it.unit || "Pcs",
-          price: Number(it.price || 0),
-          subtotal: Number(it.subtotal || (it.price * (it.qty || 1))),
-        })),
-        totalAmount: Number(body.totalAmount || 0),
-        status: "PENDING",
-        notes: body.notes || `Kirim ke: ${body.address || "-"}. Opsi: ${body.shippingMethod || "Kurir Apotek"} (${body.paymentMethod || "QRIS"})`,
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-      };
-
-      liveOrders.unshift(newOrder);
-
+    // Public customer Webstore checkout: CREATE_ORDER
+    const parsed = createOrderSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        {
-          success: true,
-          message: "Pesanan webstore berhasil dibuat dan dikirim ke sistem kasir Apotik Tamansari!",
-          order: newOrder,
-        },
-        { headers: NO_CACHE_HEADERS }
+        { success: false, message: parsed.error.issues[0]?.message || "Data pesanan tidak valid." },
+        { status: 400 }
       );
     }
 
-    return NextResponse.json({ success: false, message: "Aksi tidak dikenali" }, { status: 400 });
-  } catch (error: any) {
+    const body = parsed.data;
+    const business =
+      (await prisma.business.findUnique({ where: { slug: body.businessSlug || "apotik-tamansari" } })) ||
+      (await prisma.business.findFirst({ where: { type: "PHARMACY" } }));
+
+    if (!business) {
+      return NextResponse.json(
+        { success: false, message: "Unit bisnis apotek belum diinisialisasi di database." },
+        { status: 500 }
+      );
+    }
+
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const orderNumber = `ORD-WEB-${dateStr}-${randomSuffix}`;
+
+    // Verify item prices against DB or authoritative STORE_PRODUCTS catalog
+    const normalizedItems = [];
+    let calculatedSubtotal = 0;
+
+    for (const it of body.items) {
+      const pName = (it.productName || it.name || "Produk").trim();
+      const qty = Math.max(1, Number(it.qty || it.quantity || 1));
+      const unitName = (it.unitName || it.unit || "Pcs").trim();
+
+      let unitPrice = Number(it.price || 0);
+      let matchedProductId: string | null = null;
+
+      const dbProd = await prisma.product.findFirst({
+        where: { businessId: business.id, name: pName },
+        include: { productUnits: true },
+      });
+      if (dbProd) {
+        matchedProductId = dbProd.id;
+        if (dbProd.productUnits[0] && Number(dbProd.productUnits[0].sellPrice) > 0 && unitPrice <= 0) {
+          unitPrice = Number(dbProd.productUnits[0].sellPrice);
+        }
+      } else {
+        const storeProd = STORE_PRODUCTS.find((sp) => sp.name.toLowerCase() === pName.toLowerCase());
+        if (storeProd) {
+          unitPrice = storeProd.price;
+        }
+      }
+
+      if (unitPrice < 0) unitPrice = 0;
+      const lineSubtotal = unitPrice * qty;
+      calculatedSubtotal += lineSubtotal;
+
+      normalizedItems.push({
+        productId: matchedProductId,
+        productName: pName,
+        unitName,
+        quantity: qty,
+        sellPrice: unitPrice,
+        subtotal: lineSubtotal,
+      });
+    }
+
+    // Match customer if registered by phone
+    const matchedCustomer = await prisma.customer.findFirst({
+      where: { phone: body.phone, businessId: business.id },
+      select: { id: true },
+    });
+
+    const shippingCost = Number(body.shippingCost || 0);
+    const finalTotal =
+      body.totalAmount && body.totalAmount >= calculatedSubtotal
+        ? body.totalAmount
+        : calculatedSubtotal + shippingCost;
+
+    const created = await prisma.onlineOrder.create({
+      data: {
+        businessId: business.id,
+        orderNumber,
+        channel: OnlineChannel.WEBSTORE_INTERNAL,
+        customerId: matchedCustomer?.id || null,
+        status: OnlineOrderStatus.PENDING,
+        totalAmount: finalTotal,
+        notes:
+          body.notes ||
+          `Kirim ke: ${body.address || "-"}. Opsi: ${body.shippingMethod || "Kurir Apotek"} (${body.paymentMethod || "QRIS"})`,
+        rawPayload: {
+          customerName: body.customerName,
+          phone: body.phone,
+          address: body.address || "-",
+          email: body.email || null,
+          shippingMethod: body.shippingMethod || "Kurir Instan Apotik",
+          paymentMethod: body.paymentMethod || "QRIS",
+          paymentProof: body.paymentProof || null,
+          paymentProofUploadedAt: body.paymentProof ? now.toISOString() : null,
+        },
+        items: {
+          create: normalizedItems,
+        },
+      },
+      include: { items: true, customer: true },
+    });
+
     return NextResponse.json(
-      { success: false, message: error.message || "Failed to process order" },
+      {
+        success: true,
+        message: "Pesanan webstore berhasil disimpan ke sistem kasir Apotik Tamansari!",
+        order: mapDbOrder(created),
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (error: any) {
+    console.error("[API OnlineOrders POST Error]", error?.message || error);
+    return NextResponse.json(
+      { success: false, message: "Gagal memproses pesanan online." },
       { status: 500 }
     );
   }

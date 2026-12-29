@@ -1,17 +1,16 @@
 /**
  * GIGIN'S BUSINESS CENTRE — Next.js Route Protection Middleware
- * Memastikan proteksi ketat tanpa bypass mock session:
- * 1. Tanpa session token valid -> redirect ke /login
- * 2. Role OWNER -> akses bebas ke /hub dan seluruh unit bisnis
- * 3. Role MANAGER & KASIR -> terisolasi pada bisnis yang ditugaskan, dilarang masuk /hub
- * 4. User sudah login membuka /login -> redirect otomatis ke dashboard masing-masing
+ * Proteksi ketat tanpa hardcoded secret maupun bypass mock session:
+ * 1. Secret wajib dari env NEXTAUTH_SECRET / AUTH_SECRET (fail-closed)
+ * 2. Tanpa session token valid -> redirect ke /login
+ * 3. Role OWNER -> akses bebas ke /hub dan seluruh unit bisnis
+ * 4. Role MANAGER & KASIR -> terisolasi pada bisnis yang ditugaskan, dilarang masuk /hub
+ * 5. User sudah login membuka /login -> redirect otomatis ke dashboard masing-masing
+ * 6. Aset statis publik termasuk /manifest.json & /favicon.ico tidak di-redirect
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose/jwt/verify";
-
-const JWT_SECRET_STRING = process.env.NEXTAUTH_SECRET || "tamansari-pharmacy-super-secret-key-2026-gigin";
-const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_STRING);
 
 interface TokenPayload {
   userId: string;
@@ -26,22 +25,37 @@ interface TokenPayload {
   }[];
 }
 
+function getSecretBytes(): Uint8Array | null {
+  const secret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
+  if (!secret || secret.trim().length < 16) return null;
+  return new TextEncoder().encode(secret.trim());
+}
+
 async function verifyToken(token: string): Promise<TokenPayload | null> {
+  const secret = getSecretBytes();
+  if (!secret || !token) return null;
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    if (!payload.userId || !payload.isActive) return null;
     return payload as unknown as TokenPayload;
   } catch {
     return null;
   }
 }
 
-// Public endpoints and static assets
+function withSecurityHeaders(response: NextResponse): NextResponse {
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  return response;
+}
+
+// Public endpoints (pages)
 const PUBLIC_PATHS = [
   "/login",
-  "/api/auth",
   "/store",
   "/webstore",
-  "/api/store",
 ];
 
 function isPublicAsset(pathname: string): boolean {
@@ -49,19 +63,22 @@ function isPublicAsset(pathname: string): boolean {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/public") ||
     pathname === "/favicon.ico" ||
-    pathname.match(/\.(png|jpg|jpeg|gif|svg|ico|css|js|woff|woff2)$/) !== null
+    pathname === "/manifest.json" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname.match(/\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|woff|woff2|webmanifest)$/) !== null
   );
 }
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Lewati file statis
+  // Lewati file statis (termasuk manifest.json dan favicon.ico)
   if (isPublicAsset(pathname)) {
-    return NextResponse.next();
+    return withSecurityHeaders(NextResponse.next());
   }
 
-  // Subdomain Webstore Handling (e.g. store.apotiktamansari.com, webstore.apotiktamansari.com, store.localhost:3000)
+  // Subdomain Webstore Handling
   const host = request.headers.get("host") || "";
   const isStoreSubdomain =
     host.startsWith("store.") ||
@@ -70,22 +87,39 @@ export async function middleware(request: NextRequest) {
 
   if (isStoreSubdomain) {
     if (pathname === "/") {
-      return NextResponse.rewrite(new URL("/store", request.url));
+      return withSecurityHeaders(NextResponse.rewrite(new URL("/store", request.url)));
     }
-    // Keamanan & Isolasi: Cegah kebocoran sistem internal staf dari subdomain webstore
-    const INTERNAL_PREFIXES = ["/pos", "/online-orders", "/hub", "/b/", "/pembelian", "/inventory", "/master", "/akuntansi", "/crm", "/laporan"];
+    const INTERNAL_PREFIXES = [
+      "/pos",
+      "/online-orders",
+      "/hub",
+      "/b/",
+      "/pembelian",
+      "/inventory",
+      "/master",
+      "/akuntansi",
+      "/crm",
+      "/laporan",
+      "/settings",
+    ];
     if (INTERNAL_PREFIXES.some((p) => pathname.startsWith(p))) {
-      return NextResponse.redirect(new URL("/store", request.url));
+      return withSecurityHeaders(NextResponse.redirect(new URL("/store", request.url)));
     }
     if (!pathname.startsWith("/store") && !pathname.startsWith("/api") && !pathname.startsWith("/_next")) {
-      return NextResponse.rewrite(new URL(`/store${pathname}`, request.url));
+      return withSecurityHeaders(NextResponse.rewrite(new URL(`/store${pathname}`, request.url)));
     }
   }
 
   // Alias /webstore -> rewrite ke /store
   if (pathname === "/webstore" || pathname.startsWith("/webstore/")) {
     const target = pathname.replace(/^\/webstore/, "/store");
-    return NextResponse.rewrite(new URL(target, request.url));
+    return withSecurityHeaders(NextResponse.rewrite(new URL(target, request.url)));
+  }
+
+  // Biarkan REST API melewati middleware agar mengembalikan JSON 401/403 (bukan HTML redirect).
+  // Setiap route handler API memvalidasi JWT session_token & RBAC masing-masing.
+  if (pathname.startsWith("/api/")) {
+    return withSecurityHeaders(NextResponse.next());
   }
 
   const sessionToken = request.cookies.get("session_token")?.value;
@@ -94,24 +128,23 @@ export async function middleware(request: NextRequest) {
   // 1. Jika pengguna membuka halaman /login
   if (pathname === "/login") {
     if (payload && payload.isActive) {
-      // User sudah punya session valid -> redirect sesuai role
       if (payload.platformRole === "OWNER") {
-        return NextResponse.redirect(new URL("/hub", request.url));
+        return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
       }
-      const firstAccess = payload.businessAccesses[0];
+      const firstAccess = Array.isArray(payload.businessAccesses) ? payload.businessAccesses[0] : undefined;
       const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";
       const targetUrl =
         firstAccess?.role === "KASIR"
           ? `/b/${targetSlug}/pos`
           : `/b/${targetSlug}/dashboard`;
-      return NextResponse.redirect(new URL(targetUrl, request.url));
+      return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
     }
-    return NextResponse.next();
+    return withSecurityHeaders(NextResponse.next());
   }
 
-  // Izinkan seluruh REST API dan public paths agar API tidak ter-redirect ke /login (yang memicu error 405 Method Not Allowed)
-  if (pathname.startsWith("/api/") || PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
-    return NextResponse.next();
+  // Halaman publik webstore
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    return withSecurityHeaders(NextResponse.next());
   }
 
   // 2. Proteksi Halaman: Jika belum login atau token kadaluarsa -> Lempar ke /login
@@ -121,41 +154,40 @@ export async function middleware(request: NextRequest) {
       loginUrl.searchParams.set("callbackUrl", pathname);
     }
     const response = NextResponse.redirect(loginUrl);
-    // Bersihkan cookie kadaluarsa jika ada
     if (sessionToken) {
       response.cookies.set("session_token", "", { maxAge: 0, path: "/" });
       response.cookies.set("user_profile", "", { maxAge: 0, path: "/" });
+      response.cookies.set("role", "", { maxAge: 0, path: "/" });
     }
-    return response;
+    return withSecurityHeaders(response);
   }
 
   // 3. Routing Root "/" -> Redirect sesuai role
   if (pathname === "/") {
     if (payload.platformRole === "OWNER") {
-      return NextResponse.redirect(new URL("/hub", request.url));
+      return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
     }
-    const firstAccess = payload.businessAccesses[0];
+    const firstAccess = Array.isArray(payload.businessAccesses) ? payload.businessAccesses[0] : undefined;
     const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";
     const targetUrl =
       firstAccess?.role === "KASIR"
         ? `/b/${targetSlug}/pos`
         : `/b/${targetSlug}/dashboard`;
-    return NextResponse.redirect(new URL(targetUrl, request.url));
+    return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
   }
 
   // 4. Proteksi Portal Owner (/hub) — HANYA UNTUK ROLE OWNER
   if (pathname.startsWith("/hub")) {
     if (payload.platformRole !== "OWNER") {
-      // Non-owner mencoba membuka /hub -> Lempar ke halaman bisnisnya
-      const firstAccess = payload.businessAccesses[0];
+      const firstAccess = Array.isArray(payload.businessAccesses) ? payload.businessAccesses[0] : undefined;
       const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";
       const targetUrl =
         firstAccess?.role === "KASIR"
           ? `/b/${targetSlug}/pos`
           : `/b/${targetSlug}/dashboard`;
-      return NextResponse.redirect(new URL(targetUrl, request.url));
+      return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
     }
-    return NextResponse.next();
+    return withSecurityHeaders(NextResponse.next());
   }
 
   // 5. Proteksi Rute Multi-Bisnis (/b/[businessSlug]/*)
@@ -163,36 +195,31 @@ export async function middleware(request: NextRequest) {
     const segments = pathname.split("/");
     const slug = segments[2];
 
-    // OWNER bebas mengakses semua unit bisnis
     if (payload.platformRole === "OWNER") {
-      return NextResponse.next();
+      return withSecurityHeaders(NextResponse.next());
     }
 
-    // Kasir / Manajer wajib memiliki hak akses ke slug bisnis ini
-    const hasAccess = payload.businessAccesses.some((a) => a.businessSlug === slug);
+    const accesses = Array.isArray(payload.businessAccesses) ? payload.businessAccesses : [];
+    const hasAccess = accesses.some((a) => a.businessSlug === slug);
 
     if (!hasAccess) {
-      // Tolak akses jika membuka bisnis yang bukan tugasnya
-      const assignedAccess = payload.businessAccesses[0];
+      const assignedAccess = accesses[0];
       if (assignedAccess) {
         const fallbackUrl =
           assignedAccess.role === "KASIR"
             ? `/b/${assignedAccess.businessSlug}/pos`
             : `/b/${assignedAccess.businessSlug}/dashboard`;
-        return NextResponse.redirect(new URL(fallbackUrl, request.url));
+        return withSecurityHeaders(NextResponse.redirect(new URL(fallbackUrl, request.url)));
       }
-      return NextResponse.redirect(new URL("/login", request.url));
+      return withSecurityHeaders(NextResponse.redirect(new URL("/login", request.url)));
     }
   }
 
-  return NextResponse.next();
+  return withSecurityHeaders(NextResponse.next());
 }
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except static files and images
-     */
     "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

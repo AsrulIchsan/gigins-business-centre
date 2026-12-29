@@ -1,16 +1,44 @@
-import { PrismaClient, UserRole, BusinessRole, BusinessType, AccountType } from "@prisma/client";
+import {
+  PrismaClient,
+  UserRole,
+  BusinessRole,
+  BusinessType,
+  CustomerTier,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { DEFAULT_COA } from "../lib/accounting";
+import { DEFAULT_PERMISSIONS } from "../lib/auth";
+import {
+  INITIAL_PRODUCTS,
+  MOCK_CUSTOMERS,
+  MOCK_DOCTORS,
+  MOCK_SUPPLIERS,
+} from "../lib/mock-data";
+import { DEFAULT_WEBSTORE_SETTINGS } from "../lib/store-settings";
 
 const prisma = new PrismaClient();
 
+function resolveSeedPassword(envKey: string): { password: string; generated: boolean } {
+  const fromEnv = process.env[envKey]?.trim();
+  if (fromEnv && fromEnv.length >= 10) {
+    return { password: fromEnv, generated: false };
+  }
+  const generated = crypto.randomBytes(12).toString("base64url");
+  return { password: generated, generated: true };
+}
+
 async function main() {
-  console.log("🌱 Mulai seeding database Gigin's Business Centre...");
+  console.log("🌱 Mulai seeding database Neon Postgres — Gigin's Business Centre...");
 
-  const defaultPasswordHash = bcrypt.hashSync("password123", 10);
+  const ownerPass = resolveSeedPassword("SEED_OWNER_PASSWORD");
+  const staffPass = resolveSeedPassword("SEED_STAFF_PASSWORD");
 
-  // 1. Seed Business Units
-  console.log("🏢 1. Inisialisasi Unit Bisnis Multi-Tenant...");
+  const ownerHash = await bcrypt.hash(ownerPass.password, 12);
+  const staffHash = await bcrypt.hash(staffPass.password, 12);
+
+  // 1. Unit Bisnis Multi-Tenant
+  console.log("🏢 1. Inisialisasi Unit Bisnis...");
   const apotik = await prisma.business.upsert({
     where: { slug: "apotik-tamansari" },
     update: {
@@ -78,143 +106,125 @@ async function main() {
     },
   });
 
-  console.log(`   ✅ Bisnis Terdaftar: "${apotik.name}" & "${tokoMainan.name}"`);
+  // 2. Akun Resmi Pengguna (bcrypt cost 12, hanya buat password saat create agar re-seed tidak menimpa password yang sudah diganti!)
+  console.log("👥 2. Inisialisasi Akun Pengguna (bcrypt cost 12)...");
+  const forceReset = process.env.SEED_FORCE_RESET_PASSWORDS === "true";
 
-  // 2. Seed Users & RBAC (Password di-hash bcrypt)
-  console.log("👥 2. Inisialisasi Akun Real Pengguna (Bcrypt Hashed)...");
-
-  // Akun 1: Owner (Gigin) — Akses Penuh /hub dan kedua bisnis
-  const owner = await prisma.user.upsert({
-    where: { email: "owner@gigin.com" },
-    update: {
-      name: "Gigin",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.OWNER,
-      isActive: true,
-    },
-    create: {
-      id: "usr-owner-gigin",
-      name: "Gigin",
-      email: "owner@gigin.com",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.OWNER,
-      isActive: true,
-    },
-  });
-
-  // Assign Owner ke kedua unit bisnis
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: owner.id, businessId: apotik.id } },
-    update: { role: BusinessRole.OWNER },
-    create: { userId: owner.id, businessId: apotik.id, role: BusinessRole.OWNER },
-  });
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: owner.id, businessId: tokoMainan.id } },
-    update: { role: BusinessRole.OWNER },
-    create: { userId: owner.id, businessId: tokoMainan.id, role: BusinessRole.OWNER },
-  });
-
-  // Akun 2: Staff Kasir Apotik Tamansari
-  const kasirApotik = await prisma.user.upsert({
-    where: { email: "kasir.apotik@gigin.com" },
-    update: {
-      name: "Siti Rahma, A.Md.Farm",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.KASIR,
-      isActive: true,
-    },
-    create: {
-      id: "usr-kasir-apotik",
-      name: "Siti Rahma, A.Md.Farm",
-      email: "kasir.apotik@gigin.com",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.KASIR,
-      isActive: true,
-    },
-  });
-
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: kasirApotik.id, businessId: apotik.id } },
-    update: { role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
-    create: { userId: kasirApotik.id, businessId: apotik.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
-  });
-
-  // Akun 3: Staff Kasir Toko Mainan Pasar Lelea
-  const kasirMainan = await prisma.user.upsert({
-    where: { email: "kasir.mainan@gigin.com" },
-    update: {
-      name: "Budi Santoso",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.KASIR,
-      isActive: true,
-    },
-    create: {
-      id: "usr-kasir-mainan",
-      name: "Budi Santoso",
-      email: "kasir.mainan@gigin.com",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.KASIR,
-      isActive: true,
-    },
-  });
-
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: kasirMainan.id, businessId: tokoMainan.id } },
-    update: { role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
-    create: { userId: kasirMainan.id, businessId: tokoMainan.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
-  });
-
-  // Akun Tambahan: Akun Admin & Kasir Apotek Tamansari Lama
-  const legacyAdmin = await prisma.user.upsert({
-    where: { email: "admin@apotiktamansari.com" },
-    update: {
-      name: "Administrator Apotik",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.OWNER,
-      isActive: true,
-    },
-    create: {
-      name: "Administrator Apotik",
+  const userConfigs: Array<{
+    email: string;
+    name: string;
+    role: UserRole;
+    isActive: boolean;
+    hash: string;
+    accesses: Array<{ businessId: string; role: BusinessRole; permissions: string[] }>;
+  }> = [
+    {
       email: "admin@apotiktamansari.com",
-      hashedPassword: defaultPasswordHash,
+      name: "Gigin",
       role: UserRole.OWNER,
       isActive: true,
+      hash: ownerHash,
+      accesses: [
+        { businessId: apotik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+        { businessId: tokoMainan.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+      ],
     },
-  });
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: legacyAdmin.id, businessId: apotik.id } },
-    update: { role: BusinessRole.OWNER },
-    create: { userId: legacyAdmin.id, businessId: apotik.id, role: BusinessRole.OWNER },
-  });
-
-  const legacyKasir = await prisma.user.upsert({
-    where: { email: "kasir@apotiktamansari.com" },
-    update: {
-      name: "Kasir Apotik Tamansari",
-      hashedPassword: defaultPasswordHash,
-      role: UserRole.KASIR,
+    {
+      email: "owner@gigin.com",
+      name: "Gigin (Owner)",
+      role: UserRole.OWNER,
       isActive: true,
+      hash: ownerHash,
+      accesses: [
+        { businessId: apotik.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+        { businessId: tokoMainan.id, role: BusinessRole.OWNER, permissions: DEFAULT_PERMISSIONS.OWNER },
+      ],
     },
-    create: {
-      name: "Kasir Apotik Tamansari",
+    {
+      email: "nurul.aulia@apotiktamansari.com",
+      name: "apt. Nurul Aulia, S.Farm",
+      role: UserRole.MANAJER,
+      isActive: true,
+      hash: staffHash,
+      accesses: [
+        { businessId: apotik.id, role: BusinessRole.MANAGER, permissions: DEFAULT_PERMISSIONS.MANAGER },
+      ],
+    },
+    {
       email: "kasir@apotiktamansari.com",
-      hashedPassword: defaultPasswordHash,
+      name: "Siti Rahma, A.Md.Farm",
       role: UserRole.KASIR,
       isActive: true,
+      hash: staffHash,
+      accesses: [
+        { businessId: apotik.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
+      ],
     },
-  });
-  await prisma.userBusinessAccess.upsert({
-    where: { userId_businessId: { userId: legacyKasir.id, businessId: apotik.id } },
-    update: { role: BusinessRole.KASIR },
-    create: { userId: legacyKasir.id, businessId: apotik.id, role: BusinessRole.KASIR },
-  });
+    {
+      email: "budi@pasarlelea.com",
+      name: "Budi Santoso",
+      role: UserRole.MANAJER,
+      isActive: true,
+      hash: staffHash,
+      accesses: [
+        { businessId: tokoMainan.id, role: BusinessRole.MANAGER, permissions: DEFAULT_PERMISSIONS.MANAGER },
+      ],
+    },
+    {
+      email: "ahmad@pasarlelea.com",
+      name: "Ahmad Fauzi",
+      role: UserRole.KASIR,
+      isActive: false,
+      hash: staffHash,
+      accesses: [
+        { businessId: tokoMainan.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
+      ],
+    },
+    {
+      email: "dewi.multicabang@gigins.com",
+      name: "Dewi Lestari",
+      role: UserRole.KASIR,
+      isActive: true,
+      hash: staffHash,
+      accesses: [
+        { businessId: apotik.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
+        { businessId: tokoMainan.id, role: BusinessRole.KASIR, permissions: ["can_stock_opname"] },
+      ],
+    },
+  ];
 
-  console.log("   ✅ Akun Pengguna Real Terdaftar:");
-  console.log("      1. Owner: owner@gigin.com / password123 (Akses Penuh /hub & All Bisnis)");
-  console.log("      2. Kasir Apotik: kasir.apotik@gigin.com / password123 (Akses /b/apotik-tamansari)");
-  console.log("      3. Kasir Mainan: kasir.mainan@gigin.com / password123 (Akses /b/toko-mainan-pasar-lelea)");
+  for (const cfg of userConfigs) {
+    const user = await prisma.user.upsert({
+      where: { email: cfg.email },
+      update: {
+        name: cfg.name,
+        role: cfg.role,
+        ...(forceReset ? { hashedPassword: cfg.hash, isActive: cfg.isActive } : {}),
+      },
+      create: {
+        email: cfg.email,
+        name: cfg.name,
+        role: cfg.role,
+        isActive: cfg.isActive,
+        hashedPassword: cfg.hash,
+      },
+    });
 
-  // 3. Seed Chart of Accounts
+    for (const acc of cfg.accesses) {
+      await prisma.userBusinessAccess.upsert({
+        where: { userId_businessId: { userId: user.id, businessId: acc.businessId } },
+        update: { role: acc.role, permissions: acc.permissions },
+        create: {
+          userId: user.id,
+          businessId: acc.businessId,
+          role: acc.role,
+          permissions: acc.permissions,
+        },
+      });
+    }
+  }
+
+  // 3. Chart of Accounts
   console.log("📊 3. Inisialisasi Chart of Accounts (COA)...");
   for (const acc of DEFAULT_COA) {
     await prisma.chartOfAccount.upsert({
@@ -230,10 +240,10 @@ async function main() {
     });
   }
 
-  // 4. Seed Units
-  console.log("📦 4. Inisialisasi Master Satuan (Units)...");
-  const units = ["Tablet", "Kapsul", "Strip", "Box", "Botol", "Gram", "Ampul", "Pcs"];
-  for (const u of units) {
+  // 4. Master Units
+  console.log("📦 4. Inisialisasi Master Satuan...");
+  const baseUnits = ["Tablet", "Kapsul", "Kaplet", "Pil", "Strip", "Box", "Botol", "Gram", "Ampul", "Tube", "Pot", "Pcs"];
+  for (const u of baseUnits) {
     await prisma.unit.upsert({
       where: { name: u },
       update: {},
@@ -241,7 +251,164 @@ async function main() {
     });
   }
 
-  console.log("\n🎉 Seeding database Gigin's Business Centre selesai dengan sukses!");
+  // 5. Suppliers
+  console.log("🚚 5. Inisialisasi Supplier PBF...");
+  const supplierIdByName = new Map<string, string>();
+  for (const s of MOCK_SUPPLIERS) {
+    const sup = await prisma.supplier.upsert({
+      where: { code: s.code },
+      update: {},
+      create: {
+        businessId: apotik.id,
+        code: s.code,
+        name: s.name,
+        contactPerson: s.contact,
+        phone: s.phone,
+        paymentTermDays: s.termDays,
+        isConsignmentSupplier: s.isConsignment,
+      },
+    });
+    supplierIdByName.set(s.name, sup.id);
+  }
+
+  // 6. Products, ProductUnits, Barcodes & Batches (idempotent!)
+  console.log("💊 6. Inisialisasi Master Obat & Batch FIFO...");
+  for (const prod of INITIAL_PRODUCTS) {
+    let category = await prisma.productCategory.findFirst({
+      where: { businessId: apotik.id, name: prod.category },
+    });
+    if (!category) {
+      category = await prisma.productCategory.create({
+        data: { businessId: apotik.id, name: prod.category },
+      });
+    }
+
+    const existingProduct = await prisma.product.findFirst({
+      where: { businessId: apotik.id, name: prod.name },
+    });
+    if (existingProduct) continue;
+
+    const matchedSup =
+      Array.from(supplierIdByName.entries()).find(([supName]) =>
+        supName.toLowerCase().includes(prod.supplierName.toLowerCase().slice(0, 10))
+      )?.[1] ?? null;
+
+    const dbProd = await prisma.product.create({
+      data: {
+        businessId: apotik.id,
+        name: prod.name,
+        genericName: prod.genericName,
+        categoryId: category.id,
+        supplierId: matchedSup,
+        isConsignment: prod.isConsignment,
+        minStock: prod.minStock,
+        maxStock: prod.maxStock,
+        isActive: true,
+      },
+    });
+
+    let baseProductUnitId = "";
+    let baseUnitId = "";
+
+    for (const u of prod.units) {
+      const unit = await prisma.unit.upsert({
+        where: { name: u.unitName },
+        update: {},
+        create: { name: u.unitName, businessId: apotik.id },
+      });
+      const pu = await prisma.productUnit.create({
+        data: {
+          productId: dbProd.id,
+          unitId: unit.id,
+          conversionFactor: u.conversionFactor,
+          isBaseUnit: u.isBaseUnit,
+          buyPrice: u.buyPrice,
+          sellPrice: u.sellPrice,
+        },
+      });
+      if (u.isBaseUnit || !baseProductUnitId) {
+        baseProductUnitId = pu.id;
+        baseUnitId = unit.id;
+      }
+    }
+
+    if (prod.barcode && baseUnitId) {
+      const bcExists = await prisma.productBarcode.findUnique({ where: { barcode: prod.barcode } });
+      if (!bcExists) {
+        await prisma.productBarcode.create({
+          data: { productId: dbProd.id, barcode: prod.barcode, unitId: baseUnitId },
+        });
+      }
+    }
+
+    for (const b of prod.batches) {
+      await prisma.productBatch.upsert({
+        where: { productId_batchNumber: { productId: dbProd.id, batchNumber: b.batchNumber } },
+        update: {},
+        create: {
+          businessId: apotik.id,
+          productId: dbProd.id,
+          productUnitId: baseProductUnitId,
+          batchNumber: b.batchNumber,
+          expiredDate: new Date(b.expiredDate),
+          quantity: b.quantity,
+          buyPrice: b.buyPrice,
+        },
+      });
+    }
+  }
+
+  // 7. Customers & Doctors
+  console.log("🧑‍⚕️ 7. Inisialisasi Member & Dokter...");
+  for (const c of MOCK_CUSTOMERS) {
+    await prisma.customer.upsert({
+      where: { memberCode: c.memberCode },
+      update: {},
+      create: {
+        businessId: apotik.id,
+        name: c.name,
+        phone: c.phone,
+        memberCode: c.memberCode,
+        tier: c.tier as CustomerTier,
+        points: c.points,
+        isActive: true,
+      },
+    });
+  }
+
+  for (const d of MOCK_DOCTORS) {
+    await prisma.doctor.upsert({
+      where: { licenseNumber: d.sip },
+      update: {},
+      create: {
+        businessId: apotik.id,
+        name: d.name,
+        licenseNumber: d.sip,
+        address: d.clinic,
+        isActive: true,
+      },
+    });
+  }
+
+  // 8. Default Webstore Settings in AppSetting
+  console.log("⚙️ 8. Inisialisasi Pengaturan Webstore...");
+  await prisma.appSetting.upsert({
+    where: { key: "webstore_settings" },
+    update: {},
+    create: {
+      businessId: apotik.id,
+      key: "webstore_settings",
+      value: JSON.stringify(DEFAULT_WEBSTORE_SETTINGS),
+      description: "Konfigurasi Webstore Apotik Tamansari",
+    },
+  });
+
+  console.log("\n🎉 Seeding database Neon Postgres selesai!");
+  if (ownerPass.generated || staffPass.generated || forceReset) {
+    console.log("ℹ️  Password awal hanya dibuat/direset jika akun belum ada atau SEED_FORCE_RESET_PASSWORDS=true.");
+    console.log(`   Owner (admin@apotiktamansari.com / owner@gigin.com): ${ownerPass.generated ? ownerPass.password : "(dari env SEED_OWNER_PASSWORD)"}`);
+    console.log(`   Staff (nurul/kasir/budi/dewi): ${staffPass.generated ? staffPass.password : "(dari env SEED_STAFF_PASSWORD)"}`);
+  }
 }
 
 main()

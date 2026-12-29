@@ -5,8 +5,9 @@
 // =============================================================================
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 generator client {
@@ -907,11 +908,12 @@ model PurchasePayment {
 model Customer {
   id          String       @id @default(cuid())
   businessId  String?
-  name        String
-  phone       String?
-  email       String?
-  address     String?
-  memberCode  String?      @unique
+  name         String
+  phone        String?
+  email        String?
+  address      String?
+  passwordHash String?
+  memberCode   String?      @unique
   tier        CustomerTier?
   points      Int          @default(0)
   dateOfBirth DateTime?
@@ -1233,6 +1235,7 @@ model OnlineOrderItem {
   orderId     String
   productId   String?
   productName String
+  unitName    String?
   quantity    Decimal @db.Decimal(12, 4)
   sellPrice   Decimal @db.Decimal(15, 2)
   subtotal    Decimal @db.Decimal(15, 2)

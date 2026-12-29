@@ -1,133 +1,508 @@
-import { NextResponse } from "next/server";
-import { activityLogger } from "@/lib/logger";
+/**
+ * API /api/products
+ * Authenticated product management backed by Neon Postgres (Prisma).
+ * GET: Returns products with units & batches (masks buyPrice/HPP unless user has can_view_hpp or OWNER).
+ * POST / PUT: Requires OWNER/MANAGER (or can_edit_price / can_stock_opname permission) and persists to DB.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { StockTransactionType } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getSessionFromRequest, canAccessBusiness, hasPermission } from "@/lib/auth";
+import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
+const unitInputSchema = z.object({
+  id: z.string().optional(),
+  unitName: z.string().trim().min(1).max(60),
+  conversionFactor: z.number().positive().max(100000).default(1),
+  isBaseUnit: z.boolean().default(false),
+  buyPrice: z.number().nonnegative().max(1000000000).default(0),
+  sellPrice: z.number().nonnegative().max(1000000000).default(0),
+});
+
+const batchInputSchema = z.object({
+  id: z.string().optional(),
+  batchNumber: z.string().trim().min(1).max(80),
+  expiredDate: z.string().trim().min(1).max(40),
+  quantity: z.number().nonnegative().max(10000000).default(0),
+  buyPrice: z.number().nonnegative().max(1000000000).default(0),
+});
+
+const createProductSchema = z.object({
+  businessId: z.string().max(100).optional(),
+  businessSlug: z.string().max(100).optional(),
+  name: z.string().trim().min(1, "Nama produk wajib diisi").max(200),
+  genericName: z.string().trim().max(200).optional(),
+  category: z.string().trim().max(120).optional(),
+  barcode: z.string().trim().max(80).optional(),
+  baseUnit: z.string().trim().max(60).optional(),
+  buyPrice: z.number().nonnegative().max(1000000000).default(0),
+  sellPrice: z.number().nonnegative().max(1000000000).default(0),
+  initialStock: z.number().nonnegative().max(10000000).default(0),
+  batchNumber: z.string().trim().max(80).optional(),
+  expiredDate: z.string().trim().max(40).optional(),
+  supplierName: z.string().trim().max(200).optional(),
+  isConsignment: z.boolean().optional(),
+  units: z.array(unitInputSchema).max(20).optional(),
+});
+
+const updateProductSchema = z.object({
+  businessId: z.string().max(100).optional(),
+  businessSlug: z.string().max(100).optional(),
+  productId: z.string().trim().min(1).max(120),
+  productName: z.string().trim().max(200).optional(),
+  oldData: z.record(z.unknown()).optional(),
+  newData: z.object({
+    name: z.string().trim().max(200).optional(),
+    genericName: z.string().trim().max(200).optional(),
+    category: z.string().trim().max(120).optional(),
+    barcode: z.string().trim().max(80).optional(),
+    totalStock: z.number().nonnegative().max(10000000).optional(),
+    sellPrice: z.number().nonnegative().max(1000000000).optional(),
+    buyPrice: z.number().nonnegative().max(1000000000).optional(),
+    units: z.array(unitInputSchema).max(20).optional(),
+    batches: z.array(batchInputSchema).max(100).optional(),
+  }),
+  reason: z.string().max(300).optional(),
+});
+
+export async function GET(request: NextRequest) {
   try {
-    const body = await request.json();
-    const {
-      businessId = "biz-apotik-tamansari",
-      userId = "user-owner-gigin",
-      name,
-      genericName,
-      category,
-      barcode,
-      baseUnit,
-      buyPrice = 0,
-      sellPrice = 0,
-      initialStock = 0,
-    } = body;
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
 
-    const productId = `prod-${Date.now()}`;
+    const { searchParams } = new URL(request.url);
+    const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
+    const isOwner = session.user.platformRole === "OWNER";
 
-    // Audit trail logging
-    await activityLogger.product
-      .created(userId, businessId, productId, name)
-      .catch((err) => console.error("Activity log error:", err));
+    if (!isOwner && !canAccessBusiness(session, businessSlug)) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak ke katalog bisnis ini." },
+        { status: 403 }
+      );
+    }
 
-    return NextResponse.json({
-      success: true,
-      message: `Obat baru "${name}" berhasil ditambahkan oleh Owner ke sistem POS!`,
-      data: {
-        id: productId,
-        name,
-        genericName,
-        category,
-        barcode,
-        baseUnit,
-        buyPrice,
-        sellPrice,
-        initialStock,
-        createdAt: new Date().toISOString(),
+    const bizAccess = session.businessAccesses.find((a) => a.businessSlug === businessSlug);
+    const canViewHpp = isOwner || hasPermission(bizAccess, "can_view_hpp");
+
+    const business = await prisma.business.findUnique({ where: { slug: businessSlug } });
+    if (!business) {
+      return NextResponse.json({ success: true, products: [] });
+    }
+
+    const dbProducts = await prisma.product.findMany({
+      where: { businessId: business.id, isActive: true },
+      include: {
+        category: true,
+        supplier: true,
+        barcodes: true,
+        productUnits: { include: { unit: true }, orderBy: { conversionFactor: "asc" } },
+        productBatches: { orderBy: { expiredDate: "asc" } },
       },
+      orderBy: { name: "asc" },
     });
+
+    const mapped = dbProducts.map((p) => {
+      const baseUnitObj = p.productUnits.find((u) => u.isBaseUnit) || p.productUnits[0];
+      const totalStock = p.productBatches.reduce((sum, b) => sum + Number(b.quantity), 0);
+      const baseBuy = baseUnitObj ? Number(baseUnitObj.buyPrice) : 0;
+      const baseSell = baseUnitObj ? Number(baseUnitObj.sellPrice) : 0;
+      const marginPct = baseBuy > 0 ? Math.round(((baseSell - baseBuy) / baseBuy) * 100) : 25;
+
+      return {
+        id: p.id,
+        name: p.name,
+        genericName: p.genericName || "",
+        category: p.category?.name || "Umum",
+        barcode: p.barcodes[0]?.barcode || "",
+        isConsignment: p.isConsignment,
+        supplierName: p.supplier?.name || "-",
+        minStock: Number(p.minStock),
+        maxStock: Number(p.maxStock),
+        baseUnit: baseUnitObj?.unit?.name || "Tablet",
+        defaultMarginPct: canViewHpp ? marginPct : 0,
+        units: p.productUnits.map((u) => ({
+          id: u.id,
+          unitName: u.unit.name,
+          conversionFactor: Number(u.conversionFactor),
+          isBaseUnit: u.isBaseUnit,
+          buyPrice: canViewHpp ? Number(u.buyPrice) : 0,
+          sellPrice: Number(u.sellPrice),
+        })),
+        batches: p.productBatches.map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          expiredDate: b.expiredDate.toISOString(),
+          quantity: Number(b.quantity),
+          buyPrice: canViewHpp ? Number(b.buyPrice) : 0,
+        })),
+        totalStock,
+      };
+    });
+
+    return NextResponse.json({ success: true, source: "database", products: mapped });
   } catch (error: any) {
-    console.error("Error creating product:", error);
+    console.error("[API Products GET Error]", error?.message || error);
     return NextResponse.json(
-      { success: false, message: error.message || "Gagal menambahkan obat baru" },
+      { success: false, message: "Gagal memuat daftar produk." },
       { status: 500 }
     );
   }
 }
 
-export async function PUT(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const {
-      businessId = "biz-apotik-tamansari",
-      userId = "user-owner-gigin",
-      productId,
-      productName,
-      oldData = {},
-      newData = {},
-      reason = "",
-    } = body;
-
-    // Check if stock changed
-    if (
-      oldData.totalStock !== undefined &&
-      newData.totalStock !== undefined &&
-      oldData.totalStock !== newData.totalStock
-    ) {
-      await activityLogger.stock
-        .adjusted(
-          userId,
-          businessId,
-          productId,
-          productName,
-          oldData.totalStock,
-          newData.totalStock,
-          reason || "Penyesuaian stok langsung oleh Owner di POS"
-        )
-        .catch((err) => console.error("Stock adjust log error:", err));
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
     }
 
-    // Check if sell price changed
-    if (
-      oldData.sellPrice !== undefined &&
-      newData.sellPrice !== undefined &&
-      oldData.sellPrice !== newData.sellPrice
-    ) {
-      await activityLogger.product
-        .priceChanged(
-          userId,
-          businessId,
-          productId,
-          productName,
-          oldData.sellPrice,
-          newData.sellPrice
-        )
-        .catch((err) => console.error("Price change log error:", err));
+    const rawBody = await request.json().catch(() => null);
+    const parsed = createProductSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, message: parsed.error.issues[0]?.message || "Data produk tidak valid." },
+        { status: 400 }
+      );
     }
 
-    // General update log
-    await activityLogger.product
-      .updated(
-        userId,
-        businessId,
-        productId,
-        productName,
-        oldData,
-        newData
-      )
-      .catch((err) => console.error("Product update log error:", err));
+    const body = parsed.data;
+    const isOwner = session.user.platformRole === "OWNER";
+
+    const business =
+      (body.businessId ? await prisma.business.findUnique({ where: { id: body.businessId } }) : null) ||
+      (body.businessSlug ? await prisma.business.findUnique({ where: { slug: body.businessSlug } }) : null) ||
+      (await prisma.business.findUnique({ where: { slug: "apotik-tamansari" } }));
+
+    if (!business) {
+      return NextResponse.json({ success: false, message: "Bisnis tidak ditemukan." }, { status: 400 });
+    }
+
+    const bizAccess = session.businessAccesses.find((a) => a.businessSlug === business.slug);
+    if (!isOwner && (!bizAccess || !hasPermission(bizAccess, "can_edit_price"))) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: izin tambah produk diperlukan." },
+        { status: 403 }
+      );
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const catName = body.category?.trim() || "Analgesik & Antipiretik";
+      let category = await tx.productCategory.findFirst({
+        where: { businessId: business.id, name: catName },
+      });
+      if (!category) {
+        category = await tx.productCategory.create({
+          data: { businessId: business.id, name: catName, createdById: session.user.id },
+        });
+      }
+
+      let supplierId: string | null = null;
+      if (body.supplierName) {
+        const sup = await tx.supplier.findFirst({
+          where: { name: body.supplierName.trim() },
+        });
+        if (sup) supplierId = sup.id;
+      }
+
+      const product = await tx.product.create({
+        data: {
+          businessId: business.id,
+          name: body.name,
+          genericName: body.genericName || body.name,
+          categoryId: category.id,
+          supplierId,
+          isConsignment: !!body.isConsignment,
+          minStock: 20,
+          maxStock: Math.max(100, body.initialStock * 3),
+          isActive: true,
+        },
+      });
+
+      const unitsToCreate =
+        body.units && body.units.length > 0
+          ? body.units
+          : [
+              {
+                unitName: body.baseUnit || "Tablet",
+                conversionFactor: 1,
+                isBaseUnit: true,
+                buyPrice: body.buyPrice,
+                sellPrice: body.sellPrice,
+              },
+            ];
+
+      let baseProductUnitId = "";
+      let baseUnitId = "";
+      for (const u of unitsToCreate) {
+        const unit = await tx.unit.upsert({
+          where: { name: u.unitName },
+          update: {},
+          create: { name: u.unitName, businessId: business.id },
+        });
+        const pu = await tx.productUnit.create({
+          data: {
+            productId: product.id,
+            unitId: unit.id,
+            conversionFactor: u.conversionFactor || 1,
+            isBaseUnit: !!u.isBaseUnit,
+            buyPrice: u.buyPrice,
+            sellPrice: u.sellPrice,
+          },
+        });
+        if (u.isBaseUnit || !baseProductUnitId) {
+          baseProductUnitId = pu.id;
+          baseUnitId = unit.id;
+        }
+      }
+
+      if (body.barcode && baseUnitId) {
+        const exists = await tx.productBarcode.findUnique({ where: { barcode: body.barcode } });
+        if (!exists) {
+          await tx.productBarcode.create({
+            data: {
+              productId: product.id,
+              barcode: body.barcode,
+              unitId: baseUnitId,
+            },
+          });
+        }
+      }
+
+      if (body.initialStock > 0 && baseProductUnitId) {
+        const batchNumber = body.batchNumber || `BCH-${Date.now().toString().slice(-6)}`;
+        const expDate = body.expiredDate ? new Date(body.expiredDate) : new Date("2027-12-31");
+        const batch = await tx.productBatch.create({
+          data: {
+            businessId: business.id,
+            productId: product.id,
+            productUnitId: baseProductUnitId,
+            batchNumber,
+            expiredDate: isNaN(expDate.getTime()) ? new Date("2027-12-31") : expDate,
+            quantity: body.initialStock,
+            buyPrice: body.buyPrice,
+          },
+        });
+        await tx.stockCard.create({
+          data: {
+            businessId: business.id,
+            productId: product.id,
+            batchId: batch.id,
+            transactionType: StockTransactionType.ADJUSTMENT,
+            transactionRef: `INIT-${batchNumber}`,
+            quantityIn: body.initialStock,
+            quantityOut: 0,
+            balanceBefore: 0,
+            balanceAfter: body.initialStock,
+            unitId: baseUnitId,
+            notes: "Stok awal penambahan produk",
+            createdById: session.user.id,
+          },
+        });
+      }
+
+      return product;
+    });
+
+    await logActivity({
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
+      businessId: business.id,
+      businessName: business.name,
+      businessSlug: business.slug,
+      module: "PRODUCT",
+      action: "CREATE",
+      entityId: created.id,
+      entityName: created.name,
+      description: `Produk baru ditambahkan: ${created.name}`,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,
-      message: `Perubahan data obat "${productName}" berhasil disimpan oleh Owner!`,
+      message: `Obat baru "${created.name}" berhasil disimpan ke database!`,
       data: {
-        productId,
-        productName,
-        oldData,
-        newData,
-        updatedAt: new Date().toISOString(),
+        id: created.id,
+        name: created.name,
+        createdAt: created.createdAt.toISOString(),
       },
     });
   } catch (error: any) {
-    console.error("Error updating product:", error);
+    console.error("[API Products POST Error]", error?.message || error);
     return NextResponse.json(
-      { success: false, message: error.message || "Gagal memperbarui data obat" },
+      { success: false, message: "Gagal menambahkan produk baru." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+
+    const rawBody = await request.json().catch(() => null);
+    const parsed = updateProductSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, message: parsed.error.issues[0]?.message || "Data perubahan produk tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const { productId, newData, oldData = {}, reason = "" } = parsed.data;
+    const isOwner = session.user.platformRole === "OWNER";
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      include: {
+        business: true,
+        productUnits: { include: { unit: true } },
+        productBatches: { orderBy: { expiredDate: "asc" } },
+      },
+    });
+
+    if (!product) {
+      return NextResponse.json({ success: false, message: "Produk tidak ditemukan di database." }, { status: 404 });
+    }
+
+    const slug = product.business?.slug || "apotik-tamansari";
+    const bizAccess = session.businessAccesses.find((a) => a.businessSlug === slug);
+    if (
+      !isOwner &&
+      (!bizAccess || (!hasPermission(bizAccess, "can_edit_price") && !hasPermission(bizAccess, "can_stock_opname")))
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: izin edit produk diperlukan." },
+        { status: 403 }
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (newData.name || newData.genericName) {
+        await tx.product.update({
+          where: { id: product.id },
+          data: {
+            ...(newData.name ? { name: newData.name } : {}),
+            ...(newData.genericName !== undefined ? { genericName: newData.genericName } : {}),
+          },
+        });
+      }
+
+      if (newData.units && newData.units.length > 0) {
+        for (const u of newData.units) {
+          const unit = await tx.unit.upsert({
+            where: { name: u.unitName },
+            update: {},
+            create: { name: u.unitName, businessId: product.businessId },
+          });
+          const existingPu = product.productUnits.find((pu) => pu.unitId === unit.id);
+          if (existingPu) {
+            const oldSell = Number(existingPu.sellPrice);
+            await tx.productUnit.update({
+              where: { id: existingPu.id },
+              data: {
+                sellPrice: u.sellPrice,
+                buyPrice: u.buyPrice,
+                conversionFactor: u.conversionFactor || existingPu.conversionFactor,
+              },
+            });
+            if (Math.abs(oldSell - u.sellPrice) > 0.01) {
+              await tx.priceHistory.create({
+                data: {
+                  businessId: product.businessId,
+                  productId: product.id,
+                  productUnitId: existingPu.id,
+                  oldSellPrice: oldSell,
+                  newSellPrice: u.sellPrice,
+                  changedById: session.user.id,
+                  reason: reason || "Update harga dari POS",
+                },
+              });
+            }
+          } else {
+            await tx.productUnit.create({
+              data: {
+                productId: product.id,
+                unitId: unit.id,
+                conversionFactor: u.conversionFactor || 1,
+                isBaseUnit: !!u.isBaseUnit,
+                buyPrice: u.buyPrice,
+                sellPrice: u.sellPrice,
+              },
+            });
+          }
+        }
+      }
+
+      if (newData.batches && newData.batches.length > 0) {
+        const basePu = product.productUnits.find((pu) => pu.isBaseUnit) || product.productUnits[0];
+        if (basePu) {
+          for (const b of newData.batches) {
+            const expDate = new Date(b.expiredDate);
+            const validDate = isNaN(expDate.getTime()) ? new Date("2027-12-31") : expDate;
+            await tx.productBatch.upsert({
+              where: { productId_batchNumber: { productId: product.id, batchNumber: b.batchNumber } },
+              update: {
+                quantity: b.quantity,
+                expiredDate: validDate,
+                buyPrice: b.buyPrice,
+              },
+              create: {
+                businessId: product.businessId,
+                productId: product.id,
+                productUnitId: basePu.id,
+                batchNumber: b.batchNumber,
+                expiredDate: validDate,
+                quantity: b.quantity,
+                buyPrice: b.buyPrice,
+              },
+            });
+          }
+        }
+      }
+    });
+
+    await logActivity({
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
+      businessId: product.businessId ?? undefined,
+      businessName: product.business?.name,
+      businessSlug: slug,
+      module: "PRODUCT",
+      action: "UPDATE",
+      entityId: product.id,
+      entityName: newData.name || product.name,
+      oldData,
+      newData: newData as Record<string, unknown>,
+      description: `Perubahan data produk "${newData.name || product.name}"${reason ? ` — ${reason}` : ""}`,
+    }).catch(() => {});
+
+    return NextResponse.json({
+      success: true,
+      message: `Perubahan data obat "${newData.name || product.name}" berhasil disimpan ke database!`,
+    });
+  } catch (error: any) {
+    console.error("[API Products PUT Error]", error?.message || error);
+    return NextResponse.json(
+      { success: false, message: "Gagal memperbarui data produk." },
       { status: 500 }
     );
   }

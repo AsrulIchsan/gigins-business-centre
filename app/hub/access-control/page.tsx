@@ -42,7 +42,7 @@ interface UserAccount {
   name: string;
   email: string;
   phone: string;
-  password: string;
+  role?: string;
   isActive: boolean;
   assignedBusinesses: {
     slug: string;
@@ -70,191 +70,39 @@ const ALL_PERMISSIONS: { key: Permission; label: string; description: string; ca
   { key: "can_manage_users", label: "Kelola Akses Bawahan", description: "Mengatur user bawahan di cabang yang sama", category: "Pengaturan Sistem" },
 ];
 
-const INITIAL_USERS: UserAccount[] = [
-  {
-    id: "usr-owner-gigin",
-    name: "Gigin",
-    email: "admin@apotiktamansari.com",
-    phone: "0812-9988-7766",
-    password: "admin123",
-    isActive: true,
-    assignedBusinesses: [
-      {
-        slug: "apotik-tamansari",
-        name: "Apotik Tamansari",
-        type: "PHARMACY",
-        role: "OWNER",
-        permissions: ALL_PERMISSIONS.map((p) => p.key),
-      },
-      {
-        slug: "toko-mainan-pasar-lelea",
-        name: "Toko Mainan Pasar Lelea",
-        type: "RETAIL_TOYS",
-        role: "OWNER",
-        permissions: ALL_PERMISSIONS.map((p) => p.key),
-      },
-    ],
-    lastLogin: "Hari ini (Sesi Aktif)",
-  },
-  {
-    id: "usr-01",
-    name: "apt. Nurul Aulia, S.Farm",
-    email: "nurul.aulia@apotiktamansari.com",
-    phone: "0812-3456-7801",
-    password: "nurul123",
-    isActive: true,
-    assignedBusinesses: [
-      {
-        slug: "apotik-tamansari",
-        name: "Apotik Tamansari",
-        type: "PHARMACY",
-        role: "MANAGER",
-        permissions: [
-          "can_void_sale",
-          "can_edit_price",
-          "can_view_hpp",
-          "can_stock_opname",
-          "can_approve_return",
-          "can_view_reports",
-          "can_view_finance",
-          "can_edit_purchase",
-          "can_approve_opname",
-          "can_manage_promo",
-        ],
-      },
-    ],
-    lastLogin: "Hari ini, 07:15 (Chrome / Windows)",
-  },
-  {
-    id: "usr-02",
-    name: "Siti Rahma, A.Md.Farm",
-    email: "kasir@apotiktamansari.com",
-    phone: "0813-8821-9902",
-    password: "kasir123",
-    isActive: true,
-    assignedBusinesses: [
-      {
-        slug: "apotik-tamansari",
-        name: "Apotik Tamansari",
-        type: "PHARMACY",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-    lastLogin: "Hari ini, 07:00 (Android POS)",
-  },
-  {
-    id: "usr-03",
-    name: "Budi Santoso",
-    email: "budi@pasarlelea.com",
-    phone: "0856-7788-1234",
-    password: "budi123",
-    isActive: true,
-    assignedBusinesses: [
-      {
-        slug: "toko-mainan-pasar-lelea",
-        name: "Toko Mainan Pasar Lelea",
-        type: "RETAIL_TOYS",
-        role: "MANAGER",
-        permissions: [
-          "can_void_sale",
-          "can_edit_price",
-          "can_view_hpp",
-          "can_stock_opname",
-          "can_approve_return",
-          "can_view_reports",
-          "can_edit_purchase",
-          "can_manage_promo",
-        ],
-      },
-    ],
-    lastLogin: "Kemarin, 14:22 (Safari / iPad)",
-  },
-  {
-    id: "usr-04",
-    name: "Ahmad Fauzi",
-    email: "ahmad@pasarlelea.com",
-    phone: "0819-3344-5566",
-    password: "ahmad123",
-    isActive: false,
-    assignedBusinesses: [
-      {
-        slug: "toko-mainan-pasar-lelea",
-        name: "Toko Mainan Pasar Lelea",
-        type: "RETAIL_TOYS",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-    lastLogin: "7 hari lalu (Nonaktif)",
-  },
-  {
-    id: "usr-05",
-    name: "Dewi Lestari",
-    email: "dewi.multicabang@gigins.com",
-    phone: "0811-2233-4455",
-    password: "dewi123",
-    isActive: true,
-    assignedBusinesses: [
-      {
-        slug: "apotik-tamansari",
-        name: "Apotik Tamansari",
-        type: "PHARMACY",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-      {
-        slug: "toko-mainan-pasar-lelea",
-        name: "Toko Mainan Pasar Lelea",
-        type: "RETAIL_TOYS",
-        role: "KASIR",
-        permissions: ["can_stock_opname", "can_edit_price"],
-      },
-    ],
-    lastLogin: "Hari ini, 06:45 (Desktop Chrome)",
-  },
-];
-
 export default function AccessControlPage() {
-  const [users, setUsers] = useState<UserAccount[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [businessFilter, setBusinessFilter] = useState<string>("ALL");
   const [roleFilter, setRoleFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
-  // Fetch Live Users from Server
-  useEffect(() => {
-    async function loadUsers() {
-      try {
-        const res = await fetch("/api/admin/users", { cache: "no-store" });
-        const data = await res.json();
-        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-          setUsers(data.data);
-        }
-      } catch (err) {
-        console.error("Gagal memuat daftar pegawai dari server:", err);
+  // Fetch Live Users from Neon Postgres API (strictly no plaintext passwords returned)
+  async function loadUsers() {
+    setIsLoadingUsers(true);
+    try {
+      const res = await fetch("/api/admin/users", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.data)) {
+        setUsers(data.data);
+      } else {
+        showNotification("error", data.message || "Gagal memuat daftar pegawai dari server.");
       }
+    } catch (err) {
+      console.error("Gagal memuat daftar pegawai dari server:", err);
+      showNotification("error", "Gagal terhubung ke server.");
+    } finally {
+      setIsLoadingUsers(false);
     }
+  }
+
+  useEffect(() => {
     loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Password visibility & copy states
-  const [showPasswordMap, setShowPasswordMap] = useState<Record<string, boolean>>({});
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showModalPassword, setShowModalPassword] = useState(false);
-
-  function toggleShowPassword(userId: string) {
-    setShowPasswordMap((prev) => ({ ...prev, [userId]: !prev[userId] }));
-  }
-
-  function copyPassword(userId: string, pass: string) {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(pass);
-    }
-    setCopiedId(userId);
-    setTimeout(() => setCopiedId(null), 2000);
-    showNotification("success", `Password berhasil disalin ke clipboard: ${pass}`);
-  }
 
   // Feedback Notification
   const [saving, setSaving] = useState(false);
@@ -303,13 +151,13 @@ export default function AccessControlPage() {
     setIsModalOpen(true);
   }
 
-  // Open Modal for Edit
+  // Open Modal for Edit (password field starts empty — only filled if resetting)
   function handleOpenEdit(user: UserAccount) {
     setEditingUserId(user.id);
     setFormName(user.name);
     setFormEmail(user.email);
     setFormPhone(user.phone);
-    setFormPassword(user.password || "");
+    setFormPassword("");
     setShowModalPassword(false);
     setFormActive(user.isActive);
 
@@ -429,23 +277,32 @@ export default function AccessControlPage() {
     }
 
     const existing = users.find((u) => u.id === editingUserId);
-    const targetPassword = formPassword.trim() || existing?.password || "admin123";
+    const trimmedPassword = formPassword.trim();
+    if (!editingUserId && trimmedPassword.length < 8) {
+      showNotification("error", "Password akun baru wajib minimal 8 karakter.");
+      setSaving(false);
+      return;
+    }
+    if (editingUserId && trimmedPassword.length > 0 && trimmedPassword.length < 8) {
+      showNotification("error", "Password baru minimal 8 karakter.");
+      setSaving(false);
+      return;
+    }
+
     const oldData = existing
       ? { name: existing.name, assigned: existing.assignedBusinesses, isActive: existing.isActive }
       : null;
 
     try {
-      await fetch("/api/admin/users", {
+      const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: editingUserId,
           name: formName,
           email: formEmail,
-          phone: formPhone,
-          password: targetPassword,
-          role: roleApotik || roleMainan,
-          permissions: assignApotik ? permissionsApotik : permissionsMainan,
+          password: trimmedPassword || undefined,
+          role: assignApotik ? roleApotik : roleMainan,
           assignedBusinesses: assigned,
           isActive: formActive,
           businessSlug: assignApotik && assignMainan ? "all" : assignApotik ? "apotik-tamansari" : "toko-mainan-pasar-lelea",
@@ -453,38 +310,19 @@ export default function AccessControlPage() {
           oldData,
         }),
       });
-
-      if (editingUserId) {
-        setUsers((prev) =>
-          prev.map((u) =>
-            u.id === editingUserId
-              ? {
-                  ...u,
-                  name: formName,
-                  email: formEmail,
-                  phone: formPhone,
-                  password: targetPassword,
-                  isActive: formActive,
-                  assignedBusinesses: assigned,
-                }
-              : u
-          )
-        );
-        showNotification("success", `Akun & hak akses "${formName}" berhasil disimpan & dicatat ke audit log!`);
-      } else {
-        const newUser: UserAccount = {
-          id: `usr-${Date.now()}`,
-          name: formName,
-          email: formEmail,
-          phone: formPhone || "—",
-          password: targetPassword,
-          isActive: formActive,
-          assignedBusinesses: assigned,
-          lastLogin: "Belum pernah login",
-        };
-        setUsers([newUser, ...users]);
-        showNotification("success", `Akun pegawai baru "${formName}" berhasil dibuat!`);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showNotification("error", data.message || "Gagal menyimpan akun pegawai.");
+        return;
       }
+
+      await loadUsers();
+      showNotification(
+        "success",
+        editingUserId
+          ? `Akun & hak akses "${formName}" berhasil diperbarui di database!`
+          : `Akun pegawai baru "${formName}" berhasil dibuat di database!`
+      );
       setIsModalOpen(false);
     } catch {
       showNotification("error", "Gagal menyimpan ke server");
@@ -687,7 +525,7 @@ export default function AccessControlPage() {
               <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                 <tr>
                   <th className="px-6 py-4">Pegawai</th>
-                  <th className="px-6 py-4">Password Aktif</th>
+                  <th className="px-6 py-4">Keamanan Akun</th>
                   <th className="px-6 py-4">Penugasan Unit Bisnis</th>
                   <th className="px-6 py-4">Role & Izin Granular</th>
                   <th className="px-6 py-4">Status Akun</th>
@@ -743,49 +581,11 @@ export default function AccessControlPage() {
                         </div>
                       </td>
 
-                      {/* Password Akun Aktif (Perlihatkan password yang sedang berlangsung) */}
+                      {/* Status Enkripsi Password (tanpa mengekspos password plaintext) */}
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <div className="px-2.5 py-1 bg-slate-100/90 rounded-lg border border-slate-200 font-mono text-xs flex items-center gap-1.5 select-all">
-                            <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span
-                              className={
-                                showPasswordMap[user.id]
-                                  ? "font-bold text-indigo-700 tracking-normal"
-                                  : "text-slate-500 tracking-widest text-xs"
-                              }
-                            >
-                              {showPasswordMap[user.id] ? user.password : "••••••••"}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => toggleShowPassword(user.id)}
-                            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
-                            title={
-                              showPasswordMap[user.id]
-                                ? "Sembunyikan password"
-                                : "Lihat password yang sedang berlangsung"
-                            }
-                          >
-                            {showPasswordMap[user.id] ? (
-                              <EyeOff className="w-3.5 h-3.5 text-indigo-600" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => copyPassword(user.id, user.password)}
-                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
-                            title="Salin password"
-                          >
-                            {copiedId === user.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200 text-xs font-semibold">
+                          <Lock className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span>Terenkripsi (bcrypt)</span>
                         </div>
                       </td>
 
@@ -977,21 +777,21 @@ export default function AccessControlPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="block text-xs font-semibold text-slate-700">
-                        {editingUserId ? "Password Akun Aktif *" : "Password Login Baru *"}
+                        {editingUserId ? "Reset Password (Opsional)" : "Password Login Baru *"}
                       </label>
                       {editingUserId && (
-                        <span className="text-[10px] text-amber-600 font-semibold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                          Password Sedang Berlangsung
+                        <span className="text-[10px] text-slate-500 font-medium">
+                          Kosongkan jika tidak diganti
                         </span>
                       )}
                     </div>
                     <div className="relative">
                       <input
                         type={showModalPassword ? "text" : "password"}
-                        required
+                        required={!editingUserId}
                         value={formPassword}
                         onChange={(e) => setFormPassword(e.target.value)}
-                        placeholder="Minimal 6 karakter"
+                        placeholder={editingUserId ? "Isi untuk reset (min. 8 karakter)" : "Minimal 8 karakter"}
                         className="w-full pl-3.5 pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                       />
                       <button

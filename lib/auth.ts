@@ -4,7 +4,7 @@
  */
 
 import { SignJWT, jwtVerify } from "jose";
-import bcrypt from "bcryptjs";
+import type { NextRequest } from "next/server";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -57,28 +57,43 @@ export interface TokenPayload {
   businessAccesses: BusinessAccess[];
 }
 
-// ─── JWT Configuration ────────────────────────────────────────────────────────
+// ─── JWT Configuration (Fail-Closed — NO Hardcoded Fallback Secret) ──────────
 
-const JWT_SECRET_STRING = process.env.NEXTAUTH_SECRET || "tamansari-pharmacy-super-secret-key-2026-gigin";
-const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_STRING);
+function getJwtSecretBytes(): Uint8Array | null {
+  const secret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    return null;
+  }
+  return new TextEncoder().encode(secret.trim());
+}
 
 /**
  * Sign JWT session token with expiration (7 days).
+ * Throws if NEXTAUTH_SECRET / AUTH_SECRET is not configured.
  */
 export async function signSessionToken(payload: TokenPayload): Promise<string> {
+  const secret = getJwtSecretBytes();
+  if (!secret) {
+    throw new Error("Server auth secret (NEXTAUTH_SECRET) belum dikonfigurasi.");
+  }
   return await new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(JWT_SECRET);
+    .sign(secret);
 }
 
 /**
  * Verify JWT session token.
+ * Fail-closed: returns null if secret is missing or token is invalid/expired.
  */
 export async function verifySessionToken(token: string): Promise<TokenPayload | null> {
+  const secret = getJwtSecretBytes();
+  if (!secret || !token) return null;
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    if (!payload.userId || typeof payload.userId !== "string") return null;
+    if (!payload.isActive) return null;
     return payload as unknown as TokenPayload;
   } catch {
     return null;
@@ -122,14 +137,12 @@ export const DEFAULT_PERMISSIONS: Record<BusinessRole, Permission[]> = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/**
- * Check if a user has a specific permission on a business.
- */
 export function hasPermission(
   access: BusinessAccess | null | undefined,
   permission: Permission
 ): boolean {
   if (!access) return false;
+  if (access.role === "OWNER") return true;
   const perms =
     access.permissions && access.permissions.length > 0
       ? access.permissions
@@ -137,9 +150,6 @@ export function hasPermission(
   return perms.includes(permission);
 }
 
-/**
- * Get the access record for a specific business slug.
- */
 export function getBusinessAccess(
   session: AuthSession | null,
   businessSlug: string
@@ -151,10 +161,6 @@ export function getBusinessAccess(
   );
 }
 
-/**
- * Check if a user can access a given business.
- * OWNER can access any business; others must be explicitly assigned.
- */
 export function canAccessBusiness(
   session: AuthSession | null,
   businessSlug: string
@@ -164,12 +170,6 @@ export function canAccessBusiness(
   return session.businessAccesses.some((a) => a.businessSlug === businessSlug);
 }
 
-/**
- * Returns the redirect path after login based on role.
- * OWNER → /hub
- * MANAGER → /b/[slug]/dashboard
- * KASIR → /b/[slug]/pos
- */
 export function getPostLoginRedirect(session: AuthSession): string {
   if (session.user.platformRole === "OWNER") return "/hub";
   const first = session.businessAccesses[0];
@@ -178,11 +178,25 @@ export function getPostLoginRedirect(session: AuthSession): string {
   return `/b/${first.businessSlug}/pos`;
 }
 
-// ─── Real Session Resolver (Server-Side) ──────────────────────────────────────
+function payloadToSession(payload: TokenPayload): AuthSession {
+  return {
+    user: {
+      id: payload.userId,
+      name: payload.name,
+      email: payload.email,
+      platformRole: payload.platformRole,
+      isActive: payload.isActive,
+    },
+    businessAccesses: Array.isArray(payload.businessAccesses)
+      ? payload.businessAccesses
+      : [],
+  };
+}
+
+// ─── Real Session Resolvers (Server-Side) ─────────────────────────────────────
 
 /**
- * Reads HTTP-Only cookie `session_token` and verifies JWT cryptographically.
- * Returns null if token is missing, invalid, expired, or user is inactive.
+ * Reads HTTP-Only cookie `session_token` from next/headers and verifies JWT.
  */
 export async function getSession(): Promise<AuthSession | null> {
   try {
@@ -194,265 +208,36 @@ export async function getSession(): Promise<AuthSession | null> {
     const payload = await verifySessionToken(token);
     if (!payload || !payload.isActive) return null;
 
-    return {
-      user: {
-        id: payload.userId,
-        name: payload.name,
-        email: payload.email,
-        platformRole: payload.platformRole,
-        isActive: payload.isActive,
-      },
-      businessAccesses: payload.businessAccesses,
-    };
+    return payloadToSession(payload);
   } catch (err: any) {
     if (err?.digest === "DYNAMIC_SERVER_USAGE") {
       throw err;
     }
-    console.error("[Auth] getSession error:", err);
+    console.error("[Auth] getSession error:", err?.message || err);
     return null;
   }
 }
 
-// ─── Fallback Seeded Users (Digunakan saat PostgreSQL offline) ────────────────
-const BCRYPT_ADMIN123 = bcrypt.hashSync("admin123", 10);
-const BCRYPT_KASIR123 = bcrypt.hashSync("kasir123", 10);
-const BCRYPT_NURUL123 = bcrypt.hashSync("nurul123", 10);
-const BCRYPT_BUDI123 = bcrypt.hashSync("budi123", 10);
-const BCRYPT_AHMAD123 = bcrypt.hashSync("ahmad123", 10);
-const BCRYPT_DEWI123 = bcrypt.hashSync("dewi123", 10);
+/**
+ * Reads HTTP-Only cookie `session_token` from a NextRequest / Request in Route Handlers.
+ * NEVER trusts client-writable cookies such as `user_profile`.
+ */
+export async function getSessionFromRequest(
+  request: NextRequest | Request
+): Promise<AuthSession | null> {
+  let token: string | undefined;
 
-export interface FallbackUser {
-  id: string;
-  name: string;
-  email: string;
-  hashedPassword: string;
-  role: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
-  isActive: boolean;
-  businessAccesses: BusinessAccess[];
+  if ("cookies" in request && typeof request.cookies?.get === "function") {
+    token = request.cookies.get("session_token")?.value;
+  } else {
+    const cookieHeader = request.headers.get("cookie") || "";
+    const match = cookieHeader.match(/(?:^|;\s*)session_token=([^;]*)/);
+    token = match?.[1] ? decodeURIComponent(match[1]) : undefined;
+  }
+
+  if (!token) return null;
+  const payload = await verifySessionToken(token);
+  if (!payload || !payload.isActive) return null;
+
+  return payloadToSession(payload);
 }
-
-export const FALLBACK_USERS: Record<string, FallbackUser> = {
-  // 1. Owner (Gigin) - Password: admin123
-  "admin@apotiktamansari.com": {
-    id: "usr-owner-gigin",
-    name: "Gigin",
-    email: "admin@apotiktamansari.com",
-    hashedPassword: BCRYPT_ADMIN123,
-    role: "OWNER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-    ],
-  },
-  "owner@gigin.com": {
-    id: "usr-owner-gigin",
-    name: "Gigin",
-    email: "owner@gigin.com",
-    hashedPassword: BCRYPT_ADMIN123,
-    role: "OWNER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-    ],
-  },
-  "owner@apotiktamansari.com": {
-    id: "usr-owner-gigin",
-    name: "Gigin",
-    email: "owner@apotiktamansari.com",
-    hashedPassword: BCRYPT_ADMIN123,
-    role: "OWNER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "OWNER",
-        permissions: DEFAULT_PERMISSIONS.OWNER,
-      },
-    ],
-  },
-
-  // 2. Apoteker / Manajer Apotik Tamansari (apt. Nurul Aulia) - Password: nurul123
-  "nurul.aulia@apotiktamansari.com": {
-    id: "usr-01",
-    name: "apt. Nurul Aulia, S.Farm",
-    email: "nurul.aulia@apotiktamansari.com",
-    hashedPassword: BCRYPT_NURUL123,
-    role: "MANAJER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "MANAGER",
-        permissions: DEFAULT_PERMISSIONS.MANAGER,
-      },
-    ],
-  },
-
-  // 3. Kasir Apotik Tamansari (Siti Rahma) - Password: kasir123
-  "kasir@apotiktamansari.com": {
-    id: "usr-02",
-    name: "Siti Rahma, A.Md.Farm",
-    email: "kasir@apotiktamansari.com",
-    hashedPassword: BCRYPT_KASIR123,
-    role: "KASIR",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-  },
-  "kasir.apotik@gigin.com": {
-    id: "usr-02",
-    name: "Siti Rahma, A.Md.Farm",
-    email: "kasir.apotik@gigin.com",
-    hashedPassword: BCRYPT_KASIR123,
-    role: "KASIR",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-  },
-
-  // 4. Manajer Toko Mainan (Budi Santoso) - Password: budi123
-  "budi@pasarlelea.com": {
-    id: "usr-03",
-    name: "Budi Santoso",
-    email: "budi@pasarlelea.com",
-    hashedPassword: BCRYPT_BUDI123,
-    role: "MANAJER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "MANAGER",
-        permissions: DEFAULT_PERMISSIONS.MANAGER,
-      },
-    ],
-  },
-  "kasir.mainan@gigin.com": {
-    id: "usr-03",
-    name: "Budi Santoso",
-    email: "kasir.mainan@gigin.com",
-    hashedPassword: BCRYPT_BUDI123,
-    role: "MANAJER",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "MANAGER",
-        permissions: DEFAULT_PERMISSIONS.MANAGER,
-      },
-    ],
-  },
-
-  // 5. Kasir Toko Mainan (Ahmad Fauzi) - Password: ahmad123 (NONAKTIF/DIBLOKIR)
-  "ahmad@pasarlelea.com": {
-    id: "usr-04",
-    name: "Ahmad Fauzi",
-    email: "ahmad@pasarlelea.com",
-    hashedPassword: BCRYPT_AHMAD123,
-    role: "KASIR",
-    isActive: false,
-    businessAccesses: [
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-  },
-
-  // 6. Kasir Multi-Cabang (Dewi Lestari) - Password: dewi123
-  "dewi.multicabang@gigins.com": {
-    id: "usr-05",
-    name: "Dewi Lestari",
-    email: "dewi.multicabang@gigins.com",
-    hashedPassword: BCRYPT_DEWI123,
-    role: "KASIR",
-    isActive: true,
-    businessAccesses: [
-      {
-        businessId: "biz-apotik-tamansari",
-        businessSlug: "apotik-tamansari",
-        businessName: "Apotik Tamansari",
-        businessType: "PHARMACY",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-      {
-        businessId: "biz-toko-mainan-lelea",
-        businessSlug: "toko-mainan-pasar-lelea",
-        businessName: "Toko Mainan Pasar Lelea",
-        businessType: "RETAIL_TOYS",
-        role: "KASIR",
-        permissions: ["can_stock_opname"],
-      },
-    ],
-  },
-};

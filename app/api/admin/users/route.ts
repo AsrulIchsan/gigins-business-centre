@@ -1,104 +1,186 @@
 /**
  * API /api/admin/users
- * Manage user accounts, business assignments, role templates, and granular permissions.
- * Persists changes to disk user storage and records every modification into ActivityLog for the audit trail.
+ * STRICT OWNER-ONLY RBAC protected endpoint backed by Neon Postgres (Prisma).
+ * NEVER exposes password or hashedPassword in responses.
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getSessionFromRequest } from "@/lib/auth";
 import { logActivity } from "@/lib/logger";
 import {
-  readStoredUsers,
-  upsertStoredUser,
-  toggleStoredUserStatus,
-  deleteStoredUser,
+  listSafeUsers,
+  upsertDbUser,
+  toggleDbUserStatus,
+  deleteDbUser,
+  UserBusinessAssignment,
 } from "@/lib/user-storage";
 
 export const dynamic = "force-dynamic";
 
+const businessAssignmentSchema = z.object({
+  slug: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(150),
+  type: z.enum(["PHARMACY", "RETAIL_TOYS"]),
+  role: z.enum(["OWNER", "MANAGER", "KASIR"]),
+  permissions: z.array(z.string().max(60)).max(50),
+});
+
+const adminUserActionSchema = z.object({
+  action: z.enum(["CREATE", "UPDATE", "TOGGLE_STATUS", "DELETE", "SAVE_PERMISSIONS"]).default("UPDATE"),
+  userId: z.string().trim().max(100).nullable().optional(),
+  name: z.string().trim().max(150).optional(),
+  email: z.string().trim().email().max(200).optional(),
+  password: z.string().max(200).optional(),
+  role: z.enum(["OWNER", "ADMIN", "APOTEKER", "TTK", "KASIR", "MANAJER", "MANAGER"]).optional(),
+  businessId: z.string().trim().max(100).optional(),
+  businessSlug: z.string().trim().max(100).optional(),
+  isActive: z.boolean().optional(),
+  assignedBusinesses: z.array(businessAssignmentSchema).max(20).optional(),
+  oldData: z.record(z.unknown()).nullable().optional(),
+});
+
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const businessSlug = searchParams.get("businessSlug");
-
-    let users = readStoredUsers();
-
-    if (businessSlug && businessSlug !== "ALL" && businessSlug !== "all") {
-      users = users.filter((u) =>
-        u.assignedBusinesses.some((b) => b.slug === businessSlug || b.slug === "all")
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+    if (session.user.platformRole !== "OWNER") {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: hanya Owner yang dapat mengelola akun pegawai." },
+        { status: 403 }
       );
     }
 
+    const { searchParams } = new URL(request.url);
+    const businessSlug = searchParams.get("businessSlug");
+    const users = await listSafeUsers(businessSlug);
+
     return NextResponse.json({ success: true, data: users });
   } catch (error: any) {
-    console.error("Error in GET /api/admin/users:", error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    console.error("Error in GET /api/admin/users:", error?.message || error);
+    return NextResponse.json(
+      { success: false, message: "Gagal memuat daftar pengguna." },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+    if (session.user.platformRole !== "OWNER") {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: hanya Owner yang dapat mengubah akun pegawai." },
+        { status: 403 }
+      );
+    }
+
+    const rawBody = await request.json().catch(() => null);
+    const parsed = adminUserActionSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: parsed.error.issues[0]?.message || "Input data pegawai tidak valid.",
+        },
+        { status: 400 }
+      );
+    }
+
     const {
-      actorId = "usr-owner-gigin",
-      actorName = "Gigin (Owner)",
       userId,
       name,
       email,
-      phone,
       password,
-      role = "KASIR",
-      businessId = "biz-apotik-tamansari",
-      businessSlug = "apotik-tamansari",
-      permissions = [],
+      role,
+      businessSlug = "all",
       assignedBusinesses,
-      isActive = true,
-      action = "SAVE_PERMISSIONS", // "CREATE" | "UPDATE" | "TOGGLE_STATUS" | "DELETE"
+      isActive,
+      action,
       oldData,
-    } = body;
+    } = parsed.data;
+
+    const ipAddress =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip") ??
+      "127.0.0.1";
 
     let targetUser: any = null;
     let description = "";
 
     if (action === "DELETE") {
-      deleteStoredUser(userId);
-      description = `Akun pegawai "${name || userId}" dihapus permanen dari sistem oleh Owner`;
-    } else if (action === "TOGGLE_STATUS") {
-      targetUser = toggleStoredUserStatus(userId);
-      const newStatus = targetUser ? (targetUser.isActive ? "AKTIF" : "NONAKTIF (DIBLOKIR)") : (isActive ? "AKTIF" : "NONAKTIF");
-      description = `Status akun pegawai "${name || userId}" diubah menjadi: ${newStatus}`;
-    } else {
-      // CREATE or UPDATE
-      if (!name) {
-        return NextResponse.json({ success: false, message: "Nama pegawai wajib diisi" }, { status: 400 });
+      if (!userId) {
+        return NextResponse.json({ success: false, message: "userId wajib diisi." }, { status: 400 });
       }
-      if (!email) {
-        return NextResponse.json({ success: false, message: "Email pegawai wajib diisi" }, { status: 400 });
+      if (userId === session.user.id) {
+        return NextResponse.json(
+          { success: false, message: "Tidak dapat menghapus akun Owner yang sedang digunakan." },
+          { status: 400 }
+        );
+      }
+      const deleted = await deleteDbUser(userId);
+      if (!deleted) {
+        return NextResponse.json({ success: false, message: "Pengguna tidak ditemukan." }, { status: 404 });
+      }
+      description = `Akun pegawai "${name || userId}" dihapus/dinonaktifkan oleh Owner (${session.user.name})`;
+    } else if (action === "TOGGLE_STATUS") {
+      if (!userId) {
+        return NextResponse.json({ success: false, message: "userId wajib diisi." }, { status: 400 });
+      }
+      if (userId === session.user.id) {
+        return NextResponse.json(
+          { success: false, message: "Tidak dapat menonaktifkan akun Owner yang sedang digunakan." },
+          { status: 400 }
+        );
+      }
+      targetUser = await toggleDbUserStatus(userId);
+      if (!targetUser) {
+        return NextResponse.json({ success: false, message: "Pengguna tidak ditemukan." }, { status: 404 });
+      }
+      const newStatus = targetUser.isActive ? "AKTIF" : "NONAKTIF (DIBLOKIR)";
+      description = `Status akun pegawai "${targetUser.name}" diubah menjadi: ${newStatus}`;
+    } else {
+      if (!name || !email) {
+        return NextResponse.json(
+          { success: false, message: "Nama dan email pegawai wajib diisi." },
+          { status: 400 }
+        );
       }
 
-      targetUser = upsertStoredUser({
+      targetUser = await upsertDbUser({
         id: userId,
         name,
         email,
-        phone,
         password,
-        role,
+        role: role === "MANAGER" ? "MANAJER" : role,
         isActive,
-        assignedBusinesses,
+        assignedBusinesses: assignedBusinesses as UserBusinessAssignment[] | undefined,
       });
 
-      if (action === "CREATE") {
-        description = `Akun pegawai baru dibuat: "${name}" (${email}) dengan role ${role}`;
+      if (action === "CREATE" || !userId) {
+        description = `Akun pegawai baru dibuat: "${targetUser.name}" (${targetUser.email}) dengan role ${targetUser.role}`;
       } else {
-        description = `Data akun & hak akses pegawai "${name}" diperbarui (Password aktif diperbarui)`;
+        description = `Data akun & hak akses pegawai "${targetUser.name}" diperbarui${
+          password && password.trim() ? " (termasuk reset password)" : ""
+        }`;
       }
     }
 
-    // Audit trail logging
     await logActivity({
-      userId: actorId,
-      userName: actorName,
-      userRole: "OWNER",
-      businessId,
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
       businessName: "Gigin's Business Centre",
       businessSlug: businessSlug || "all",
       module: "USER",
@@ -117,7 +199,8 @@ export async function POST(request: NextRequest) {
           }
         : null,
       description,
-    }).catch((err) => console.error("Failed to log user activity:", err));
+      ipAddress,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,
@@ -125,7 +208,16 @@ export async function POST(request: NextRequest) {
       data: targetUser,
     });
   } catch (error: any) {
-    console.error("Error in POST /api/admin/users:", error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    console.error("Error in POST /api/admin/users:", error?.message || error);
+    const isClientError =
+      typeof error?.message === "string" &&
+      (error.message.includes("Password") || error.message.includes("wajib"));
+    return NextResponse.json(
+      {
+        success: false,
+        message: isClientError ? error.message : "Gagal menyimpan perubahan akun pengguna.",
+      },
+      { status: isClientError ? 400 : 500 }
+    );
   }
 }

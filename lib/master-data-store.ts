@@ -94,6 +94,7 @@ interface MasterDataState {
   }) => MockProduct;
 
   updateProduct: (id: string, updates: Partial<MockProduct>) => MockProduct | null;
+  setProducts: (products: MockProduct[]) => void;
   updateProductStock: (id: string, newTotalStock: number, reason?: string) => void;
   updateProductBatches: (id: string, batches: MockBatch[], reason?: string) => void;
   addBatchToProduct: (id: string, batch: Omit<MockBatch, "id"> & { id?: string }) => MockBatch;
@@ -261,6 +262,10 @@ export const useMasterDataStore = create<MasterDataState>()(
           return { products: list };
         });
         return updatedProd;
+      },
+
+      setProducts: (nextProducts) => {
+        set({ products: nextProducts });
       },
 
       updateProductStock: (id, newTotalStock) => {

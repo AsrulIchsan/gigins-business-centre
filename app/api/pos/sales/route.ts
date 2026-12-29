@@ -1,6 +1,12 @@
+/**
+ * API /api/pos/sales
+ * Authenticated read endpoint backed strictly by Neon Postgres (Prisma).
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAllPosSales, addLivePosSale, PosSaleRecord } from "@/lib/pos-sales-data";
+import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import type { PosSaleRecord } from "@/lib/pos-sales-data";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -8,58 +14,157 @@ export const revalidate = 0;
 
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
-  "Pragma": "no-cache",
-  "Expires": "0",
+  Pragma: "no-cache",
+  Expires: "0",
 };
+
+function parseSaleNotes(notes: string | null | undefined) {
+  if (!notes) return {};
+  try {
+    return JSON.parse(notes);
+  } catch {
+    return { paymentNote: notes };
+  }
+}
 
 export async function GET(request: NextRequest) {
   try {
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
     const saleNumber = searchParams.get("saleNumber");
+    const isOwner = session.user.platformRole === "OWNER";
+
+    if (!isOwner && businessSlug !== "all" && !canAccessBusiness(session, businessSlug)) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak ke data penjualan bisnis ini." },
+        { status: 403 }
+      );
+    }
+
+    const business = await prisma.business.findUnique({
+      where: { slug: businessSlug },
+    });
 
     if (saleNumber) {
-      const single = getAllPosSales().find(
-        (s) => s.saleNumber.toLowerCase() === saleNumber.toLowerCase()
-      );
-      if (single) {
-        return NextResponse.json({ success: true, sale: single }, { headers: NO_CACHE_HEADERS });
-      }
-    }
-
-    // Try DB lookup if connected
-    let dbSales: any[] = [];
-    try {
-      const business = await prisma.business.findUnique({
-        where: { slug: businessSlug },
-        select: { id: true },
+      const single = await prisma.sale.findUnique({
+        where: { saleNumber },
+        include: {
+          business: true,
+          customer: true,
+          doctor: true,
+          createdBy: { select: { id: true, name: true } },
+          items: {
+            include: {
+              product: { select: { name: true } },
+              productUnit: { include: { unit: { select: { name: true } } } },
+              batch: { select: { batchNumber: true } },
+            },
+          },
+          payments: true,
+        },
       });
 
-      if (business) {
-        dbSales = await prisma.sale.findMany({
-          where: { businessId: business.id },
-          include: {
-            customer: true,
-            doctor: true,
-            createdBy: true,
-            items: {
-              include: {
-                product: true,
-                productUnit: true,
-              },
-            },
-            payments: true,
-          },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-        });
+      if (!single) {
+        return NextResponse.json(
+          { success: false, message: "Transaksi tidak ditemukan." },
+          { status: 404, headers: NO_CACHE_HEADERS }
+        );
       }
-    } catch {
-      // Prisma offline or unseeded
+
+      if (!isOwner && single.business?.slug && !canAccessBusiness(session, single.business.slug)) {
+        return NextResponse.json(
+          { success: false, message: "Akses ditolak." },
+          { status: 403 }
+        );
+      }
+
+      const meta = parseSaleNotes(single.notes);
+      const record: PosSaleRecord = {
+        id: single.id,
+        saleNumber: single.saleNumber,
+        date: single.createdAt.toISOString(),
+        saleType: single.saleType,
+        prescriptionNumber: single.prescriptionNumber || undefined,
+        customer: single.customer
+          ? {
+              id: single.customer.id,
+              name: single.customer.name,
+              phone: single.customer.phone || undefined,
+              tier: single.customer.tier || undefined,
+              memberCode: single.customer.memberCode || undefined,
+            }
+          : null,
+        doctor: single.doctor
+          ? {
+              id: single.doctor.id,
+              name: single.doctor.name,
+              clinic: single.doctor.address || undefined,
+              sip: single.doctor.licenseNumber || undefined,
+            }
+          : null,
+        items: single.items.map((it) => ({
+          productId: it.productId,
+          name: it.product?.name || "Obat",
+          unitName: it.productUnit?.unit?.name || "Pcs",
+          qty: Number(it.quantity),
+          sellPrice: Number(it.sellPrice),
+          subtotal: Number(it.subtotal),
+          batchNumber: it.batch?.batchNumber || undefined,
+          isCompounding: it.isCompoundingComponent,
+        })),
+        subtotal: Number(single.subtotal),
+        compoundingFee: Number(single.compoundingFee),
+        embalaseFee: Number(single.embalaseFee),
+        discountAmount: Number(single.discountAmount),
+        totalAmount: Number(single.totalAmount),
+        paymentMethod: meta.paymentLabel || single.payments?.[0]?.paymentMethod || "CASH",
+        paymentNote: meta.paymentNote || single.payments?.[0]?.referenceNumber || undefined,
+        cashGiven: Number(meta.cashGiven ?? single.totalAmount),
+        roundingAmount: Number(meta.roundingAmount ?? 0),
+        change: Number(meta.change ?? 0),
+        cashier: single.createdBy?.name || "Kasir",
+        businessName: single.business?.name || "Apotik Tamansari",
+        businessAddress: single.business?.address || "Jl. Tamansari No. 45, Bandung",
+        businessPhone: single.business?.phone || "022-2501234",
+        status: single.status as PosSaleRecord["status"],
+        createdAt: single.createdAt.toISOString(),
+      };
+
+      return NextResponse.json({ success: true, sale: record }, { headers: NO_CACHE_HEADERS });
     }
 
-    if (dbSales && dbSales.length > 0) {
-      const mapped: PosSaleRecord[] = dbSales.map((s) => ({
+    const whereClause = business ? { businessId: business.id } : {};
+    const dbSales = await prisma.sale.findMany({
+      where: whereClause,
+      include: {
+        business: true,
+        customer: true,
+        doctor: true,
+        createdBy: { select: { id: true, name: true } },
+        items: {
+          include: {
+            product: { select: { name: true } },
+            productUnit: { include: { unit: { select: { name: true } } } },
+            batch: { select: { batchNumber: true } },
+          },
+        },
+        payments: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+
+    const mapped: PosSaleRecord[] = dbSales.map((s) => {
+      const meta = parseSaleNotes(s.notes);
+      return {
         id: s.id,
         saleNumber: s.saleNumber,
         date: s.createdAt.toISOString(),
@@ -70,26 +175,26 @@ export async function GET(request: NextRequest) {
               id: s.customer.id,
               name: s.customer.name,
               phone: s.customer.phone || undefined,
-              tier: s.customer.tier,
-              memberCode: s.customer.memberCode,
+              tier: s.customer.tier || undefined,
+              memberCode: s.customer.memberCode || undefined,
             }
           : null,
         doctor: s.doctor
           ? {
               id: s.doctor.id,
               name: s.doctor.name,
-              clinic: s.doctor.clinic,
-              sip: s.doctor.sip,
+              clinic: s.doctor.address || undefined,
+              sip: s.doctor.licenseNumber || undefined,
             }
           : null,
-        items: s.items.map((it: any) => ({
+        items: s.items.map((it) => ({
           productId: it.productId,
           name: it.product?.name || "Obat",
-          unitName: it.productUnit?.name || "Pcs",
+          unitName: it.productUnit?.unit?.name || "Pcs",
           qty: Number(it.quantity),
           sellPrice: Number(it.sellPrice),
           subtotal: Number(it.subtotal),
-          batchNumber: it.batchId || undefined,
+          batchNumber: it.batch?.batchNumber || undefined,
           isCompounding: it.isCompoundingComponent,
         })),
         subtotal: Number(s.subtotal),
@@ -97,91 +202,28 @@ export async function GET(request: NextRequest) {
         embalaseFee: Number(s.embalaseFee),
         discountAmount: Number(s.discountAmount),
         totalAmount: Number(s.totalAmount),
-        paymentMethod: s.payments?.[0]?.paymentMethod || "CASH",
-        paymentNote: s.notes || undefined,
-        cashGiven: Number(s.totalAmount),
-        roundingAmount: 0,
-        change: 0,
+        paymentMethod: meta.paymentLabel || s.payments?.[0]?.paymentMethod || "CASH",
+        paymentNote: meta.paymentNote || s.payments?.[0]?.referenceNumber || undefined,
+        cashGiven: Number(meta.cashGiven ?? s.totalAmount),
+        roundingAmount: Number(meta.roundingAmount ?? 0),
+        change: Number(meta.change ?? 0),
         cashier: s.createdBy?.name || "Kasir",
-        businessName: "Apotik Tamansari",
-        businessAddress: "Jl. Tamansari No. 45, Bandung",
-        businessPhone: "022-2501234",
-        status: s.status as any,
+        businessName: s.business?.name || "Apotik Tamansari",
+        businessAddress: s.business?.address || "Jl. Tamansari No. 45, Bandung",
+        businessPhone: s.business?.phone || "022-2501234",
+        status: s.status as PosSaleRecord["status"],
         createdAt: s.createdAt.toISOString(),
-      }));
-
-      // Merge with getAllPosSales() to include any just-completed sales
-      const merged = [...getAllPosSales()];
-      for (const m of mapped) {
-        if (!merged.some((s) => s.saleNumber === m.saleNumber)) {
-          merged.push(m);
-        }
-      }
-
-      return NextResponse.json(
-        { success: true, source: "database", sales: merged },
-        { headers: NO_CACHE_HEADERS }
-      );
-    }
+      };
+    });
 
     return NextResponse.json(
-      { success: true, source: "in_memory", sales: getAllPosSales() },
+      { success: true, source: "database", sales: mapped },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (error: any) {
+    console.error("[POS Sales GET Error]", error?.message || error);
     return NextResponse.json(
-      { success: false, message: error.message || "Failed to fetch sales" },
-      { status: 500 }
-    );
-  }
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    if (!body || !body.saleNumber) {
-      return NextResponse.json(
-        { success: false, message: "Invalid sale data" },
-        { status: 400 }
-      );
-    }
-
-    const newSale: PosSaleRecord = {
-      id: body.id || `sale-${Date.now()}`,
-      saleNumber: body.saleNumber,
-      date: body.date || new Date().toISOString(),
-      saleType: body.saleType || "GENERAL",
-      prescriptionNumber: body.prescriptionNumber,
-      items: body.items || [],
-      customer: body.customer || null,
-      doctor: body.doctor || null,
-      subtotal: Number(body.subtotal || 0),
-      compoundingFee: Number(body.compoundingFee || 0),
-      embalaseFee: Number(body.embalaseFee || 0),
-      discountAmount: Number(body.discountAmount || 0),
-      totalAmount: Number(body.totalAmount || 0),
-      paymentMethod: body.paymentMethod || "CASH",
-      paymentNote: body.paymentNote || "",
-      cashGiven: Number(body.cashGiven || body.totalAmount || 0),
-      roundingAmount: Number(body.roundingAmount || 0),
-      change: Number(body.change || 0),
-      cashier: body.cashier || "Kasir Utama",
-      businessName: body.businessName || "Apotik Tamansari",
-      businessAddress: body.businessAddress || "Jl. Tamansari No. 45, Bandung",
-      businessPhone: body.businessPhone || "022-2501234",
-      status: "COMPLETED",
-      createdAt: body.createdAt || new Date().toISOString(),
-    };
-
-    addLivePosSale(newSale);
-
-    return NextResponse.json(
-      { success: true, message: "Sale recorded successfully", sale: newSale },
-      { headers: NO_CACHE_HEADERS }
-    );
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, message: error.message || "Failed to record sale" },
+      { success: false, message: "Gagal mengambil riwayat penjualan." },
       { status: 500 }
     );
   }

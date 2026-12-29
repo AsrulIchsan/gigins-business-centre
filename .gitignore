@@ -27,9 +27,15 @@ yarn-error.log*
 .env*.local
 .env
 
+# runtime / local seed json data (sensitive credentials removed; use Neon Postgres)
+/data/
+
 # vercel
 .vercel
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+.env*

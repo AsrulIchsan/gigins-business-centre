@@ -104,6 +104,7 @@ export default function PosPage() {
     products,
     addProduct,
     updateProduct,
+    setProducts,
     updateProductStock,
     updateProductBatches,
     updateProductPrice,
@@ -135,6 +136,20 @@ export default function PosPage() {
       playNewOrderChime(0.25);
     }
   };
+
+  // Hydrate product catalog & stock from Neon Postgres on mount / business switch
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBusiness?.slug]);
 
   // Check URL query parameters (e.g. ?tab=history or ?fromOnlineOrder=...)
   useEffect(() => {
@@ -403,18 +418,22 @@ export default function PosPage() {
       batches: sortedBatches,
     });
 
-    // Call API for Activity Log
+    // Persist edits to Neon Postgres
     try {
       await fetch("/api/products", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessId: activeBusiness?.id || "biz-apotik-tamansari",
-          userId: "user-owner-gigin",
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
           productId: editingDrug.id,
           productName: editDrugForm.name.trim(),
           oldData,
-          newData,
+          newData: {
+            ...newData,
+            units: editDrugForm.units,
+            batches: sortedBatches,
+          },
           reason: editDrugForm.stockAdjustmentReason,
         }),
       });
@@ -520,14 +539,14 @@ export default function PosPage() {
       units,
     });
 
-    // Call API for Activity Log
+    // Persist new product to Neon Postgres
     try {
-      await fetch("/api/products", {
+      const res = await fetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessId: activeBusiness?.id || "biz-apotik-tamansari",
-          userId: "user-owner-gigin",
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
           name: createdProd.name,
           genericName: createdProd.genericName,
           category: createdProd.category,
@@ -536,8 +555,16 @@ export default function PosPage() {
           buyPrice,
           sellPrice,
           initialStock: createdProd.totalStock,
+          batchNumber: newDrugForm.batchNumber.trim(),
+          expiredDate: newDrugForm.expiredDate,
+          supplierName: newDrugForm.supplierName,
+          units,
         }),
       });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.id) {
+        updateProduct(createdProd.id, { id: data.data.id });
+      }
     } catch (err) {
       console.warn("Product add logged locally:", err);
     }
@@ -910,14 +937,17 @@ export default function PosPage() {
         body: JSON.stringify({
           saleNumber,
           businessId: activeBusiness?.id || "biz-apotik-tamansari",
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
           saleType,
           items: cart.map((i) => ({
             productId: i.productId,
             name: i.name,
             unitName: i.unitName,
+            conversionFactor: i.conversionFactor,
             qty: i.qty,
             sellPrice: i.sellPrice,
             selectedBatchNumber: i.selectedBatchNumber,
+            isCompounding: i.isCompounding,
           })),
           customer: selectedCustomer,
           doctor: selectedDoctor,

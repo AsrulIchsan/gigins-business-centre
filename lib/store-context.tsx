@@ -6,7 +6,6 @@ import {
   StoreCustomer,
   StoreCartItem,
   CustomerVitalRegistration,
-  INITIAL_STORE_CUSTOMERS,
 } from "./store-data";
 
 interface StoreContextType {
@@ -32,7 +31,6 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const CUSTOMER_STORAGE_KEY = "apotik_tamansari_customer";
-const REGISTERED_CUSTOMERS_KEY = "apotik_tamansari_all_customers";
 const CART_STORAGE_KEY = "apotik_tamansari_cart";
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -40,7 +38,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<StoreCartItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  // Load state from localStorage on client mount
   useEffect(() => {
     try {
       const savedCustomer = localStorage.getItem(CUSTOMER_STORAGE_KEY);
@@ -52,15 +49,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (savedCart) {
         setCart(JSON.parse(savedCart));
       }
-
-      // Initialize customers storage if empty
-      const existingAll = localStorage.getItem(REGISTERED_CUSTOMERS_KEY);
-      if (!existingAll) {
-        localStorage.setItem(
-          REGISTERED_CUSTOMERS_KEY,
-          JSON.stringify(INITIAL_STORE_CUSTOMERS)
-        );
-      }
     } catch (err) {
       console.error("Failed to load store storage:", err);
     } finally {
@@ -68,7 +56,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Save cart changes
   useEffect(() => {
     if (!isInitialized) return;
     try {
@@ -78,7 +65,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [cart, isInitialized]);
 
-  // Cart operations
   const addToCart = (product: StoreProduct, qty = 1) => {
     setCart((prev) => {
       const existingIndex = prev.findIndex((item) => item.product.id === product.id);
@@ -120,7 +106,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     0
   );
 
-  // Customer registration — ONLY VITAL DATA: Nama, No HP, Alamat, Email (opsional)
+  // Customer registration persisted in Neon Postgres via /api/store/auth
   const registerCustomer = async (data: CustomerVitalRegistration) => {
     try {
       if (!data.name?.trim()) {
@@ -132,111 +118,89 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!data.address?.trim()) {
         return { success: false, message: "Alamat pengiriman wajib diisi." };
       }
-      if (!data.password?.trim()) {
-        return { success: false, message: "Kata sandi wajib diisi." };
+      if (!data.password || data.password.length < 6) {
+        return { success: false, message: "Kata sandi wajib diisi minimal 6 karakter." };
       }
 
-      // Read existing customers
-      let allCust: StoreCustomer[] = [...INITIAL_STORE_CUSTOMERS];
-      try {
-        const stored = localStorage.getItem(REGISTERED_CUSTOMERS_KEY);
-        if (stored) allCust = JSON.parse(stored);
-      } catch {}
+      const res = await fetch("/api/store/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REGISTER",
+          name: data.name.trim(),
+          phone: data.phone.trim(),
+          address: data.address.trim(),
+          email: data.email?.trim() || "",
+          password: data.password,
+        }),
+      });
+      const result = await res.json();
 
-      // Check duplicate phone
-      const normalizedPhone = data.phone.replace(/[^0-9]/g, "");
-      const existing = allCust.find(
-        (c) => c.phone.replace(/[^0-9]/g, "") === normalizedPhone
-      );
-      if (existing) {
+      if (!res.ok || !result.success || !result.customer) {
         return {
           success: false,
-          message: `Nomor HP ${data.phone} sudah terdaftar dengan kode member ${existing.memberCode}. Silakan langsung masuk.`,
+          message: result.message || "Gagal mendaftar akun.",
         };
       }
 
-      // Generate member code
-      const nextNum = 1000 + allCust.length + 1;
-      const newCustomer: StoreCustomer = {
-        id: `cust-${Date.now()}`,
-        name: data.name.trim(),
-        phone: data.phone.trim(),
-        address: data.address.trim(),
-        email: data.email?.trim() || undefined, // Opsional
-        memberCode: `MBR-TAMAN-${nextNum}`,
-        points: 50, // Welcome points
-        tier: "REGULAR",
-        createdAt: new Date().toISOString(),
-      };
-
-      allCust.push(newCustomer);
-      localStorage.setItem(REGISTERED_CUSTOMERS_KEY, JSON.stringify(allCust));
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(newCustomer));
-      setCustomer(newCustomer);
-
-      // Optional: Post to backend API
-      try {
-        await fetch("/api/store/auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "REGISTER", ...newCustomer }),
-        });
-      } catch {}
+      const savedCustomer: StoreCustomer = result.customer;
+      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(savedCustomer));
+      setCustomer(savedCustomer);
 
       return {
         success: true,
-        customer: newCustomer,
-        message: `Pendaftaran berhasil! Selamat datang ${newCustomer.name}. Nomor Member Apotek Anda adalah ${newCustomer.memberCode}.`,
+        customer: savedCustomer,
+        message: result.message,
       };
     } catch (err: any) {
       return {
         success: false,
-        message: err.message || "Gagal memproses pendaftaran akun.",
+        message: err?.message || "Gagal terhubung ke server saat pendaftaran.",
       };
     }
   };
 
+  // Customer login strictly verified by Neon Postgres + bcrypt via /api/store/auth
   const loginCustomer = async (phoneOrEmail: string, password?: string) => {
     try {
       if (!phoneOrEmail?.trim()) {
         return { success: false, message: "Masukkan No. HP atau Email Anda." };
       }
+      if (!password) {
+        return { success: false, message: "Kata sandi wajib diisi." };
+      }
 
-      let allCust: StoreCustomer[] = [...INITIAL_STORE_CUSTOMERS];
-      try {
-        const stored = localStorage.getItem(REGISTERED_CUSTOMERS_KEY);
-        if (stored) allCust = JSON.parse(stored);
-      } catch {}
+      const res = await fetch("/api/store/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "LOGIN",
+          phoneOrEmail: phoneOrEmail.trim(),
+          password,
+        }),
+      });
+      const result = await res.json();
 
-      const cleanInput = phoneOrEmail.trim().toLowerCase();
-      const numInput = phoneOrEmail.replace(/[^0-9]/g, "");
-
-      const found = allCust.find(
-        (c) =>
-          (numInput.length > 5 && c.phone.replace(/[^0-9]/g, "").includes(numInput)) ||
-          (c.email && c.email.toLowerCase() === cleanInput) ||
-          c.memberCode.toLowerCase() === cleanInput
-      );
-
-      if (!found) {
+      if (!res.ok || !result.success || !result.customer) {
         return {
           success: false,
-          message: "Akun tidak ditemukan. Silakan cek nomor HP Anda atau buat akun baru.",
+          message: result.message || "Nomor HP/email atau kata sandi salah.",
         };
       }
 
-      setCustomer(found);
-      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(found));
+      const loggedInCustomer: StoreCustomer = result.customer;
+      setCustomer(loggedInCustomer);
+      localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(loggedInCustomer));
 
       return {
         success: true,
-        customer: found,
-        message: `Selamat datang kembali, ${found.name}!`,
+        customer: loggedInCustomer,
+        message: result.message,
       };
     } catch (err: any) {
       return {
         success: false,
-        message: err.message || "Gagal masuk ke akun.",
+        message: err?.message || "Gagal terhubung ke server saat masuk.",
       };
     }
   };

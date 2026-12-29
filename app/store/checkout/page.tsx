@@ -155,6 +155,7 @@ export default function StoreCheckoutPage() {
               : "Bayar di Tempat (COD)",
           paymentProof: paymentProof || undefined,
           items: itemsPayload,
+          shippingCost,
           totalAmount: grandTotal,
           notes: notes.trim(),
         }),

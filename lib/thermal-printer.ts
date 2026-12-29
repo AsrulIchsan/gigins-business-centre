@@ -44,6 +44,15 @@ function formatRp(num: number): string {
   return "Rp " + Math.round(num).toLocaleString("id-ID");
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function generateThermalReceiptHtml(
   data: ThermalReceiptData,
   paperWidth: ThermalPaperWidth = "58mm"
@@ -68,10 +77,10 @@ export function generateThermalReceiptHtml(
     .map(
       (item) => `
       <div style="margin-bottom: 3px;">
-        <div style="font-weight: 600; word-break: break-word;">${item.name}</div>
+        <div style="font-weight: 600; word-break: break-word;">${escapeHtml(item.name)}</div>
         <div style="display: flex; justify-content: space-between; font-size: 0.9em; color: #111;">
-          <span>${item.qty} ${item.unitName || "pcs"} &times; ${formatRp(item.sellPrice)}</span>
-          <span style="font-weight: 600;">${formatRp(item.subtotal)}</span>
+          <span>${Number(item.qty) || 0} ${escapeHtml(item.unitName || "pcs")} &times; ${formatRp(Number(item.sellPrice) || 0)}</span>
+          <span style="font-weight: 600;">${formatRp(Number(item.subtotal) || 0)}</span>
         </div>
       </div>
     `
@@ -82,7 +91,7 @@ export function generateThermalReceiptHtml(
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Struk_${data.saleNumber}</title>
+  <title>Struk_${escapeHtml(data.saleNumber)}</title>
   <style>
     @page {
       margin: 0;
@@ -145,20 +154,20 @@ export function generateThermalReceiptHtml(
 <body>
   <!-- HEADER TOKO / APOTEK -->
   <div class="text-center">
-    <div class="receipt-title uppercase">${data.businessName || "APOTIK TAMANSARI"}</div>
+    <div class="receipt-title uppercase">${escapeHtml(data.businessName || "APOTIK TAMANSARI")}</div>
     ${
       data.businessAddress
-        ? `<div class="receipt-subtitle">${data.businessAddress}</div>`
+        ? `<div class="receipt-subtitle">${escapeHtml(data.businessAddress)}</div>`
         : `<div class="receipt-subtitle">Jl. Tamansari No. 45, Bandung</div>`
     }
     ${
       data.businessPhone
-        ? `<div class="receipt-subtitle">Telp: ${data.businessPhone}</div>`
+        ? `<div class="receipt-subtitle">Telp: ${escapeHtml(data.businessPhone)}</div>`
         : `<div class="receipt-subtitle">Telp: 022-2501234</div>`
     }
     ${
       data.licenseNumber
-        ? `<div class="receipt-subtitle" style="font-size: 0.8em;">${data.licenseNumber}</div>`
+        ? `<div class="receipt-subtitle" style="font-size: 0.8em;">${escapeHtml(data.licenseNumber)}</div>`
         : ""
     }
   </div>
@@ -168,17 +177,17 @@ export function generateThermalReceiptHtml(
   <!-- INFO TRANSAKSI -->
   <div>
     <div class="flex-between">
-      <span>No: ${data.saleNumber}</span>
-      <span>${dateStr}</span>
+      <span>No: ${escapeHtml(data.saleNumber)}</span>
+      <span>${escapeHtml(dateStr)}</span>
     </div>
     <div class="flex-between">
-      <span>Kasir: ${data.cashier}</span>
-      <span>${data.customerName || "Pelanggan Umum"}</span>
+      <span>Kasir: ${escapeHtml(data.cashier)}</span>
+      <span>${escapeHtml(data.customerName || "Pelanggan Umum")}</span>
     </div>
     ${
       data.doctorName
         ? `<div class="flex-between">
-            <span>Dokter: ${data.doctorName}</span>
+            <span>Dokter: ${escapeHtml(data.doctorName)}</span>
             <span>(Resep)</span>
            </div>`
         : ""
@@ -249,14 +258,14 @@ export function generateThermalReceiptHtml(
 
     <div class="flex-between">
       <span>Metode Bayar:</span>
-      <span class="font-bold">${data.paymentMethod}</span>
+      <span class="font-bold">${escapeHtml(data.paymentMethod)}</span>
     </div>
 
     ${
       data.paymentNote
         ? `<div class="flex-between" style="font-size: 0.85em;">
             <span>Keterangan:</span>
-            <span>${data.paymentNote}</span>
+            <span>${escapeHtml(data.paymentNote)}</span>
            </div>`
         : ""
     }
@@ -285,7 +294,7 @@ export function generateThermalReceiptHtml(
 
   <!-- FOOTER NOTIFIKASI -->
   <div class="text-center" style="font-size: 0.85em; margin-top: 6px;">
-    <div>${data.footerNote || "Semoga Lekas Sembuh"}</div>
+    <div>${escapeHtml(data.footerNote || "Semoga Lekas Sembuh")}</div>
     <div style="margin-top: 2px;">Terima Kasih atas Kunjungan Anda</div>
     <div style="font-size: 0.8em; color: #555; margin-top: 3px;">Barang yang sudah dibeli tidak dapat ditukar</div>
   </div>

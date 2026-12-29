@@ -1,92 +1,79 @@
+/**
+ * API /api/audit-logs
+ * Strictly authenticated & RBAC protected endpoint backed by Neon Postgres (Prisma).
+ * NEVER trusts client-writable `user_profile` cookie or spoofed userId in request body.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
-import {
-  readLoginLogs,
-  readActivityLogs,
-  appendLoginLog,
-  appendActivityLog,
-  getAuditStats,
-} from "@/lib/audit-storage";
+import { z } from "zod";
+import { getSessionFromRequest } from "@/lib/auth";
+import { logActivity, queryAuditLogsFromDb, ActivityModule, ActivityAction } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
+const postAuditSchema = z.object({
+  actionType: z.enum(["ACTIVITY"]).default("ACTIVITY"),
+  businessId: z.string().max(100).optional(),
+  businessSlug: z.string().max(100).optional(),
+  module: z.enum(["POS", "PRODUCT", "PURCHASE", "STOCK", "FINANCE", "USER", "CRM", "SETTING"]),
+  action: z.enum(["CREATE", "UPDATE", "DELETE", "VOID", "LOGIN", "LOGOUT", "APPROVE", "REJECT"]),
+  entityId: z.string().max(120).optional(),
+  entityName: z.string().max(200).optional(),
+  description: z.string().trim().min(1).max(1000),
+  oldData: z.record(z.unknown()).nullable().optional(),
+  newData: z.record(z.unknown()).nullable().optional(),
+});
+
 export async function GET(request: NextRequest) {
   try {
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+
+    const isOwner = session.user.platformRole === "OWNER";
+    const managerSlugs = session.businessAccesses
+      .filter((a) => a.role === "OWNER" || a.role === "MANAGER")
+      .map((a) => a.businessSlug);
+
+    if (!isOwner && managerSlugs.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak: hanya Owner atau Manajer yang dapat membaca log audit." },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get("type") || "all"; // "login" | "activity" | "all"
+    const type = searchParams.get("type") || "all";
     const businessSlug = searchParams.get("businessSlug") || "ALL";
     const status = searchParams.get("status") || "ALL";
     const moduleFilter = searchParams.get("module") || "ALL";
     const actionFilter = searchParams.get("action") || "ALL";
     const userFilter = searchParams.get("user") || "ALL";
-    const search = (searchParams.get("search") || "").trim().toLowerCase();
+    const search = (searchParams.get("search") || "").trim();
     const limitParam = parseInt(searchParams.get("limit") || "200", 10);
 
-    const [allLoginLogs, allActivityLogs, stats] = await Promise.all([
-      readLoginLogs(),
-      readActivityLogs(),
-      getAuditStats(),
-    ]);
-
-    // 1. Filter Login Logs
-    let filteredLogins = allLoginLogs;
-    if (type === "all" || type === "login") {
-      filteredLogins = allLoginLogs.filter((log) => {
-        if (businessSlug !== "ALL" && log.businessSlug !== businessSlug) return false;
-        if (status !== "ALL" && log.status !== status) return false;
-        if (search) {
-          const match =
-            log.userName.toLowerCase().includes(search) ||
-            log.userEmail.toLowerCase().includes(search) ||
-            log.ipAddress.toLowerCase().includes(search) ||
-            log.device.toLowerCase().includes(search) ||
-            (log.failReason && log.failReason.toLowerCase().includes(search));
-          if (!match) return false;
-        }
-        return true;
-      });
-
-      if (limitParam > 0) {
-        filteredLogins = filteredLogins.slice(0, limitParam);
-      }
-    } else {
-      filteredLogins = [];
-    }
-
-    // 2. Filter Activity Logs
-    let filteredActivities = allActivityLogs;
-    if (type === "all" || type === "activity") {
-      filteredActivities = allActivityLogs.filter((act) => {
-        if (businessSlug !== "ALL" && act.businessSlug !== businessSlug) return false;
-        if (moduleFilter !== "ALL" && act.module !== moduleFilter) return false;
-        if (actionFilter !== "ALL" && act.action !== actionFilter) return false;
-        if (userFilter !== "ALL" && act.userName !== userFilter) return false;
-        if (search) {
-          const match =
-            act.userName.toLowerCase().includes(search) ||
-            act.description.toLowerCase().includes(search) ||
-            act.entityName.toLowerCase().includes(search) ||
-            act.entityId.toLowerCase().includes(search) ||
-            act.ipAddress.toLowerCase().includes(search);
-          if (!match) return false;
-        }
-        return true;
-      });
-
-      if (limitParam > 0) {
-        filteredActivities = filteredActivities.slice(0, limitParam);
-      }
-    } else {
-      filteredActivities = [];
-    }
+    const data = await queryAuditLogsFromDb({
+      type,
+      businessSlug,
+      allowedBusinessSlugs: isOwner ? null : managerSlugs,
+      status,
+      moduleFilter,
+      actionFilter,
+      userFilter,
+      search,
+      limit: isNaN(limitParam) ? 200 : limitParam,
+    });
 
     return NextResponse.json({
       success: true,
-      stats,
-      loginLogs: filteredLogins,
-      activityLogs: filteredActivities,
+      ...data,
     });
   } catch (err: any) {
-    console.error("[API AuditLogs GET Error]", err);
+    console.error("[API AuditLogs GET Error]", err?.message || err);
     return NextResponse.json(
       { success: false, message: "Gagal memuat log aktivitas dan login." },
       { status: 500 }
@@ -96,52 +83,50 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { actionType, ...data } = body;
+    const session = await getSessionFromRequest(request);
+    if (!session) {
+      return NextResponse.json(
+        { success: false, message: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+
+    const rawBody = await request.json().catch(() => null);
+    const parsed = postAuditSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, message: parsed.error.issues[0]?.message || "Data log tidak valid." },
+        { status: 400 }
+      );
+    }
 
     const ipAddress =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       request.headers.get("x-real-ip") ||
       "127.0.0.1";
-    const userAgent = request.headers.get("user-agent") || "";
 
-    // Extract current authenticated user from cookie if not explicitly provided in body
-    let currentUserProfile: any = null;
-    const profileCookie = request.cookies.get("user_profile")?.value;
-    if (profileCookie) {
-      try {
-        currentUserProfile = JSON.parse(profileCookie);
-      } catch {}
-    }
+    const data = parsed.data;
+    await logActivity({
+      userId: session.user.id,
+      userName: session.user.name,
+      userRole: session.user.platformRole,
+      businessId: data.businessId,
+      businessSlug: data.businessSlug || session.businessAccesses[0]?.businessSlug,
+      module: data.module as ActivityModule,
+      action: data.action as ActivityAction,
+      entityId: data.entityId,
+      entityName: data.entityName,
+      description: data.description,
+      oldData: data.oldData ?? null,
+      newData: data.newData ?? null,
+      ipAddress,
+    });
 
-    if (actionType === "LOGIN") {
-      const log = await appendLoginLog({
-        ...data,
-        ipAddress: data.ipAddress || ipAddress,
-        userAgent: data.userAgent || userAgent,
-      });
-      return NextResponse.json({ success: true, log });
-    }
-
-    if (actionType === "ACTIVITY") {
-      const log = await appendActivityLog({
-        ...data,
-        userId: data.userId || currentUserProfile?.id || "usr-current",
-        userName: data.userName || currentUserProfile?.name || "Petugas Apotek",
-        userRole: data.userRole || currentUserProfile?.role || "KASIR",
-        ipAddress: data.ipAddress || ipAddress,
-      });
-      return NextResponse.json({ success: true, log });
-    }
-
-    return NextResponse.json(
-      { success: false, message: "actionType wajib diisi (LOGIN atau ACTIVITY)" },
-      { status: 400 }
-    );
+    return NextResponse.json({ success: true });
   } catch (err: any) {
-    console.error("[API AuditLogs POST Error]", err);
+    console.error("[API AuditLogs POST Error]", err?.message || err);
     return NextResponse.json(
-      { success: false, message: "Gagal menyimpan log." },
+      { success: false, message: "Gagal menyimpan log aktivitas." },
       { status: 500 }
     );
   }
