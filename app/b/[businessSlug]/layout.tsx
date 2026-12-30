@@ -20,7 +20,7 @@ export default async function BusinessLayout({ children, params }: BusinessLayou
   const session = await getSession();
 
   if (!session) {
-    redirect("/login");
+    redirect("/api/auth/logout");
   }
 
   // Cek apakah user punya akses ke bisnis ini
@@ -32,7 +32,7 @@ export default async function BusinessLayout({ children, params }: BusinessLayou
     if (first) {
       redirect(first.role === "KASIR" ? `/b/${first.businessSlug}/pos` : `/b/${first.businessSlug}/dashboard`);
     }
-    redirect("/login");
+    redirect("/api/auth/logout");
   }
 
   return (

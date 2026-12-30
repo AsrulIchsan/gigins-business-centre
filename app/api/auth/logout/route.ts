@@ -9,6 +9,31 @@ import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
+function clearSessionCookies(response: NextResponse) {
+  const cookiesToClear = ["session_token", "user_profile", "role", "session"];
+  for (const cookieName of cookiesToClear) {
+    response.cookies.set(cookieName, "", {
+      httpOnly: cookieName === "session_token" || cookieName === "role" || cookieName === "session",
+      sameSite: "lax",
+      maxAge: 0,
+      path: "/",
+      expires: new Date(0),
+    });
+  }
+  return response;
+}
+
+/**
+ * GET /api/auth/logout
+ * Digunakan oleh Server Layout saat sesi sudah kadaluarsa / dicabut (epoch lama),
+ * sehingga cookie lama dibersihkan via HTTP header sebelum redirect ke /login (anti redirect loop).
+ */
+export async function GET(request: NextRequest) {
+  const loginUrl = new URL("/login", request.url);
+  const response = NextResponse.redirect(loginUrl);
+  return clearSessionCookies(response);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession();

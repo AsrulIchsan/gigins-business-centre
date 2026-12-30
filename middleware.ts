@@ -23,6 +23,37 @@ interface TokenPayload {
     businessSlug: string;
     role: string;
   }[];
+  sessionEpoch?: number;
+}
+
+function clearAuthCookies(response: NextResponse): NextResponse {
+  for (const name of ["session_token", "user_profile", "role", "session"]) {
+    response.cookies.set(name, "", {
+      httpOnly: name === "session_token" || name === "role" || name === "session",
+      sameSite: "lax",
+      maxAge: 0,
+      path: "/",
+      expires: new Date(0),
+    });
+  }
+  return response;
+}
+
+async function fetchCurrentSessionEpoch(request: NextRequest): Promise<number | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch(new URL("/api/version", request.url), {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return typeof data?.sessionEpoch === "number" ? data.sessionEpoch : null;
+  } catch {
+    return null;
+  }
 }
 
 function getSecretBytes(): Uint8Array | null {
@@ -133,6 +164,13 @@ export async function middleware(request: NextRequest) {
   // 1. Jika pengguna membuka halaman /login
   if (pathname === "/login") {
     if (payload && payload.isActive) {
+      const serverEpoch = await fetchCurrentSessionEpoch(request);
+      const tokenEpoch = typeof payload.sessionEpoch === "number" ? payload.sessionEpoch : 0;
+      if (serverEpoch !== null && tokenEpoch < serverEpoch) {
+        // Sesi sudah dicabut global — bersihkan cookie lama & tampilkan halaman login (anti redirect loop)
+        const res = NextResponse.next();
+        return withSecurityHeaders(clearAuthCookies(res));
+      }
       if (payload.platformRole === "OWNER") {
         return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
       }
@@ -164,9 +202,7 @@ export async function middleware(request: NextRequest) {
     }
     const response = NextResponse.redirect(loginUrl);
     if (sessionToken) {
-      response.cookies.set("session_token", "", { maxAge: 0, path: "/" });
-      response.cookies.set("user_profile", "", { maxAge: 0, path: "/" });
-      response.cookies.set("role", "", { maxAge: 0, path: "/" });
+      clearAuthCookies(response);
     }
     return withSecurityHeaders(response);
   }

@@ -15,7 +15,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
   const session = await getSession();
 
   if (!session) {
-    redirect("/login");
+    redirect("/api/auth/logout");
   }
 
   if (session.user.platformRole !== "OWNER") {
@@ -23,7 +23,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
     if (first) {
       redirect(first.role === "KASIR" ? `/b/${first.businessSlug}/pos` : `/b/${first.businessSlug}/dashboard`);
     }
-    redirect("/login");
+    redirect("/api/auth/logout");
   }
 
   return (
