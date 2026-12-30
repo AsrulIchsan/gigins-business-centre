@@ -338,33 +338,21 @@ export function Header() {
 
       {/* Right Action Section */}
       <div className="flex items-center space-x-2 sm:space-x-3">
-        {/* Kasir Register Status (Continuous - Transaksi Berjalan Terus) */}
+        {/* Kasir Register Status (Dot hijau online saja — klik menuju POS) */}
         <Link
           href={
             pathname?.startsWith("/b/")
               ? `/b/${activeBusiness.slug}/pos`
               : "/pos"
           }
-          className={`hidden sm:flex items-center rounded-lg px-2.5 py-1.5 space-x-2 border transition-all hover:shadow-xs ${
-            isPharmacy
-              ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70"
-              : "bg-amber-50/80 border-amber-200 text-amber-800 hover:bg-amber-100/70"
-          }`}
+          aria-label="Kasir Aktif - Transaksi Berjalan Terus"
           title="POS Kasir Aktif - Transaksi Berjalan Terus Menerus"
+          className="flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50/80 border border-emerald-200 hover:bg-emerald-100/70 transition-all hover:shadow-xs shrink-0"
         >
-          <div
-            className={`w-2 h-2 rounded-full animate-pulse ${
-              isPharmacy ? "bg-emerald-500" : "bg-amber-500"
-            }`}
-          />
-          <div className="text-left text-xs">
-            <span className="font-bold block leading-tight text-[11px]">
-              Kasir Aktif
-            </span>
-            <span className="text-[10px] text-slate-500">
-              Transaksi Berjalan Terus
-            </span>
-          </div>
+          <span className="relative flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+          </span>
         </Link>
 
         {/* Tanya Asisten Obat (AI) — Menu Header (Pharmacy Only, menggantikan floating bubble) */}
