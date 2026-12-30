@@ -15,6 +15,9 @@ import {
   Minus,
   CalendarDays,
   Layers,
+  MapPin,
+  Check,
+  X,
 } from "lucide-react";
 import { MockProduct, MockBatch } from "@/lib/mock-data";
 import { useBusinessStore } from "@/lib/business-store";
@@ -135,6 +138,7 @@ export default function MasterDataPage() {
   const [editUnitIndex, setEditUnitIndex] = useState(0);
   const [editName, setEditName] = useState("");
   const [editCategory, setEditCategory] = useState("");
+  const [editLocation, setEditLocation] = useState("");
   const [editBarcode, setEditBarcode] = useState("");
   const [editHpp, setEditHpp] = useState<number>(0);
   const [editSellPrice, setEditSellPrice] = useState<number>(0);
@@ -147,6 +151,7 @@ export default function MasterDataPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState("");
+  const [newLocation, setNewLocation] = useState("");
   const [newBarcode, setNewBarcode] = useState("");
   const [newBaseUnit, setNewBaseUnit] = useState("Pcs");
   const [newHpp, setNewHpp] = useState<number>(0);
@@ -156,6 +161,11 @@ export default function MasterDataPage() {
   const [newPurchaseDate, setNewPurchaseDate] = useState(() => getTodayDateInput());
   const [newExpiredDate, setNewExpiredDate] = useState("");
   const [isSavingNew, setIsSavingNew] = useState(false);
+
+  // Inline quick-edit for Lokasi Obat / Produk directly in table
+  const [inlineLocId, setInlineLocId] = useState<string | null>(null);
+  const [inlineLocValue, setInlineLocValue] = useState("");
+  const [savingLocId, setSavingLocId] = useState<string | null>(null);
 
   const loadProducts = async () => {
     setIsLoading(true);
@@ -191,6 +201,15 @@ export default function MasterDataPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
   }, [products]);
 
+  const locations = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      const loc = (p.location || "").trim();
+      if (loc) set.add(loc);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
+  }, [products]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
@@ -207,7 +226,8 @@ export default function MasterDataPage() {
           p.name.toLowerCase().includes(q) ||
           (p.genericName || "").toLowerCase().includes(q) ||
           (p.barcode || "").toLowerCase().includes(q) ||
-          (p.category || "").toLowerCase().includes(q)
+          (p.category || "").toLowerCase().includes(q) ||
+          (p.location || "").toLowerCase().includes(q)
         );
       }
       return true;
@@ -242,6 +262,7 @@ export default function MasterDataPage() {
     setEditUnitIndex(0);
     setEditName(product.name);
     setEditCategory(product.category || "Umum");
+    setEditLocation(product.location || "");
     setEditBarcode(product.barcode || "");
     setEditHpp(u ? Number(u.buyPrice || 0) : 0);
     setEditSellPrice(u ? Number(u.sellPrice || 0) : 0);
@@ -291,6 +312,42 @@ export default function MasterDataPage() {
 
   const handleRemoveBatchRow = (localKey: string) => {
     setEditBatches((prev) => prev.filter((row) => row.localKey !== localKey));
+  };
+
+  const handleSaveInlineLocation = async (product: MockProduct) => {
+    const trimmed = inlineLocValue.trim();
+    if (trimmed === (product.location || "").trim()) {
+      setInlineLocId(null);
+      return;
+    }
+    setSavingLocId(product.id);
+    try {
+      const res = await fetch("/api/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: slug,
+          productId: product.id,
+          productName: product.name,
+          oldData: { location: product.location || "" },
+          newData: { location: trimmed || null },
+          reason: "Update lokasi obat dari tabel Master Data",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan lokasi.");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, location: trimmed } : p))
+      );
+      setInlineLocId(null);
+    } catch {
+      alert("Terjadi kesalahan saat menyimpan lokasi.");
+    } finally {
+      setSavingLocId(null);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -355,6 +412,7 @@ export default function MasterDataPage() {
           oldData: {
             name: editingProduct.name,
             category: editingProduct.category,
+            location: editingProduct.location || "",
             barcode: editingProduct.barcode,
             totalStock: editingProduct.totalStock,
             buyPrice: targetUnit.buyPrice,
@@ -364,6 +422,7 @@ export default function MasterDataPage() {
           newData: {
             name: editName.trim(),
             category: editCategory.trim() || "Umum",
+            location: editLocation.trim() || null,
             barcode: editBarcode.trim(),
             totalStock: computedTotalStock,
             units:
@@ -427,6 +486,7 @@ export default function MasterDataPage() {
           name: newName.trim(),
           genericName: "",
           category: newCategory.trim() || "Umum",
+          location: newLocation.trim() || null,
           barcode: newBarcode.trim() || undefined,
           baseUnit: newBaseUnit.trim() || "Pcs",
           buyPrice: Number(newHpp || 0),
@@ -445,6 +505,7 @@ export default function MasterDataPage() {
       setIsAddOpen(false);
       setNewName("");
       setNewCategory("");
+      setNewLocation("");
       setNewBarcode("");
       setNewBaseUnit("Pcs");
       setNewHpp(0);
@@ -546,7 +607,7 @@ export default function MasterDataPage() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
-            placeholder="Cari nama produk, SKU / barcode, atau kategori..."
+            placeholder="Cari nama produk, SKU / barcode, kategori, atau lokasi rak..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 bg-white text-xs h-9"
@@ -616,11 +677,12 @@ export default function MasterDataPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[980px]">
+            <table className="w-full text-left text-xs min-w-[1080px]">
               <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
                 <tr>
                   <th className="p-3">Produk &amp; SKU</th>
                   <th className="p-3">Kategori</th>
+                  <th className="p-3">{isPharmacy ? "Lokasi Obat" : "Lokasi Produk"}</th>
                   <th className="p-3">Satuan</th>
                   <th className="p-3">Batch &amp; Tgl Beli</th>
                   <th className="p-3">Expired</th>
@@ -634,7 +696,7 @@ export default function MasterDataPage() {
               <tbody className="divide-y text-slate-700">
                 {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 10 : 7} className="p-8 text-center text-slate-400">
+                    <td colSpan={canEdit ? 11 : 8} className="p-8 text-center text-slate-400">
                       Produk tidak ditemukan.
                     </td>
                   </tr>
@@ -668,6 +730,77 @@ export default function MasterDataPage() {
                           <Badge variant="secondary" className="text-[10px]">
                             {product.category}
                           </Badge>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {canEdit && inlineLocId === product.id ? (
+                            <div className="flex items-center gap-1">
+                              <Input
+                                autoFocus
+                                list="master-loc-list"
+                                value={inlineLocValue}
+                                onChange={(e) => setInlineLocValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveInlineLocation(product);
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setInlineLocId(null);
+                                  }
+                                }}
+                                placeholder="Mis. Rak A-1"
+                                disabled={savingLocId === product.id}
+                                className="h-7 w-28 text-[11px] px-2"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveInlineLocation(product)}
+                                disabled={savingLocId === product.id}
+                                className="h-7 w-6 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 disabled:opacity-50"
+                                title="Simpan lokasi"
+                              >
+                                {savingLocId === product.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Check className="h-3 w-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setInlineLocId(null)}
+                                disabled={savingLocId === product.id}
+                                className="h-7 w-6 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"
+                                title="Batal"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInlineLocId(product.id);
+                                setInlineLocValue(product.location || "");
+                              }}
+                              className={`group inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] transition-colors ${
+                                product.location
+                                  ? "bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100 font-semibold"
+                                  : "bg-slate-50 border-dashed border-slate-300 text-slate-400 hover:border-emerald-400 hover:text-emerald-700"
+                              }`}
+                              title="Klik untuk ubah lokasi obat"
+                            >
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              <span>{product.location || "Isi lokasi"}</span>
+                              <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </button>
+                          ) : product.location ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-800">
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              {product.location}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">-</span>
+                          )}
                         </td>
                         <td className="p-3 font-medium text-slate-700">
                           {product.units.map((un) => un.unitName).join(", ") || product.baseUnit}
@@ -805,7 +938,7 @@ export default function MasterDataPage() {
                 <Input required value={editName} onChange={(e) => setEditName(e.target.value)} />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Kategori</label>
                   <Input
@@ -818,6 +951,17 @@ export default function MasterDataPage() {
                       <option key={c} value={c} />
                     ))}
                   </datalist>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    {isPharmacy ? "Lokasi Obat / Rak" : "Lokasi Produk / Rak"}
+                  </label>
+                  <Input
+                    list="master-loc-list"
+                    value={editLocation}
+                    onChange={(e) => setEditLocation(e.target.value)}
+                    placeholder="Mis. Rak A-1 / Etalase"
+                  />
                 </div>
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">SKU / Barcode</label>
@@ -1185,7 +1329,7 @@ export default function MasterDataPage() {
               <Input required value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Kategori</label>
                 <Input
@@ -1200,6 +1344,20 @@ export default function MasterDataPage() {
                   ))}
                 </datalist>
               </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  {isPharmacy ? "Lokasi Obat / Rak" : "Lokasi Produk / Rak"}
+                </label>
+                <Input
+                  list="master-loc-list"
+                  value={newLocation}
+                  onChange={(e) => setNewLocation(e.target.value)}
+                  placeholder="Mis. Rak A-1 / Etalase"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">SKU / Barcode</label>
                 <Input
@@ -1331,6 +1489,13 @@ export default function MasterDataPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Shared location autocomplete list */}
+      <datalist id="master-loc-list">
+        {locations.map((loc) => (
+          <option key={loc} value={loc} />
+        ))}
+      </datalist>
     </div>
   );
 }

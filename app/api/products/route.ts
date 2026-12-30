@@ -49,6 +49,7 @@ const createProductSchema = z.object({
   name: z.string().trim().min(1, "Nama produk wajib diisi").max(200),
   genericName: z.string().trim().max(200).optional(),
   category: z.string().trim().max(120).optional(),
+  location: z.string().trim().max(120).nullable().optional(),
   barcode: z.string().trim().max(80).optional(),
   baseUnit: z.string().trim().max(60).optional(),
   buyPrice: z.number().nonnegative().max(1000000000).default(0),
@@ -72,6 +73,7 @@ const updateProductSchema = z.object({
     name: z.string().trim().max(200).optional(),
     genericName: z.string().trim().max(200).optional(),
     category: z.string().trim().max(120).optional(),
+    location: z.string().trim().max(120).nullable().optional(),
     barcode: z.string().trim().max(80).optional(),
     totalStock: z.number().min(-100000).max(10000000).optional(),
     sellPrice: z.number().nonnegative().max(1000000000).optional(),
@@ -125,6 +127,7 @@ export async function GET(request: NextRequest) {
           p.name ILIKE ${`%${q}%`}
           OR COALESCE(p."genericName", '') ILIKE ${`%${q}%`}
           OR COALESCE(c.name, '') ILIKE ${`%${q}%`}
+          OR COALESCE(p.location, '') ILIKE ${`%${q}%`}
           OR EXISTS (
             SELECT 1 FROM "ProductBarcode" pb2
             WHERE pb2."productId" = p.id AND pb2.barcode ILIKE ${`%${q}%`}
@@ -139,6 +142,7 @@ export async function GET(request: NextRequest) {
         name: string;
         genericName: string | null;
         category: string | null;
+        location: string | null;
         barcode: string | null;
         isConsignment: boolean;
         supplierName: string | null;
@@ -167,6 +171,7 @@ export async function GET(request: NextRequest) {
         p.name,
         p."genericName",
         c.name AS category,
+        p.location,
         bc.barcode,
         p."isConsignment",
         s.name AS "supplierName",
@@ -238,6 +243,7 @@ export async function GET(request: NextRequest) {
         name: p.name,
         genericName: p.genericName || "",
         category: p.category || "Umum",
+        location: p.location || "",
         barcode: p.barcode || "",
         isConsignment: p.isConsignment,
         supplierName: p.supplierName || "-",
@@ -346,6 +352,7 @@ export async function POST(request: NextRequest) {
           name: body.name,
           genericName: body.genericName || body.name,
           categoryId: category.id,
+          location: body.location?.trim() || null,
           supplierId,
           isConsignment: !!body.isConsignment,
           minStock: 2,
@@ -561,6 +568,9 @@ export async function PUT(request: NextRequest) {
       const updateProductData: Record<string, any> = {};
       if (newData.name) updateProductData.name = newData.name;
       if (newData.genericName !== undefined) updateProductData.genericName = newData.genericName;
+      if (newData.location !== undefined) {
+        updateProductData.location = newData.location && newData.location.trim() ? newData.location.trim() : null;
+      }
       if (newData.category && newData.category.trim()) {
         const catName = newData.category.trim();
         let cat = await tx.productCategory.findFirst({

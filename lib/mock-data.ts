@@ -24,6 +24,7 @@ export interface MockProduct {
   barcode: string;
   isConsignment: boolean;
   supplierName: string;
+  location?: string;
   minStock: number;
   maxStock: number;
   baseUnit: string;

@@ -488,6 +488,7 @@ model Product {
   supplierId  String?
   minStock    Decimal  @default(0) @db.Decimal(12, 4)
   maxStock    Decimal  @default(0) @db.Decimal(12, 4)
+  location    String?
   description String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
