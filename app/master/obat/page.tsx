@@ -11,11 +11,20 @@ import {
   CheckCircle2,
   Save,
   TrendingUp,
+  Trash2,
+  Minus,
+  CalendarDays,
+  Layers,
 } from "lucide-react";
-import { MockProduct } from "@/lib/mock-data";
+import { MockProduct, MockBatch } from "@/lib/mock-data";
 import { useBusinessStore } from "@/lib/business-store";
 import { useAuth } from "@/lib/use-auth";
-import { formatRupiah, calculateMarginPercentage } from "@/lib/utils";
+import {
+  formatRupiah,
+  calculateMarginPercentage,
+  getDaysUntilExpiration,
+  getExpirationBadge,
+} from "@/lib/utils";
 import { InventoryNavTabs } from "@/components/inventory/inventory-nav-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +38,74 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+
+interface EditableBatchRow {
+  localKey: string;
+  id?: string;
+  batchNumber: string;
+  purchaseDate: string; // YYYY-MM-DD or ""
+  expiredDate: string; // YYYY-MM-DD
+  quantity: number;
+  buyPrice: number;
+}
+
+function toDateInputValue(iso?: string | null): string {
+  if (!iso) return "";
+  const match = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
+function getTodayDateInput(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateShort(iso?: string | null): string {
+  if (!iso) return "-";
+  const datePart = toDateInputValue(iso);
+  if (!datePart) return "-";
+  const d = new Date(`${datePart}T00:00:00.000Z`);
+  if (isNaN(d.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}
+
+function getPrimaryBatch(product: MockProduct): MockBatch | null {
+  const list = product.batches || [];
+  if (list.length === 0) return null;
+  const sorted = [...list].sort(
+    (a, b) => new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime()
+  );
+  // FEFO: prefer earliest batch that still has positive stock
+  return sorted.find((b) => Number(b.quantity) > 0) || sorted[0];
+}
+
+function getCompactExpBadge(expiredDate: string) {
+  const days = getDaysUntilExpiration(expiredDate);
+  if (days < 0) {
+    return { text: `ED ${Math.abs(days)}h`, cls: "bg-red-600 text-white" };
+  }
+  if (days <= 30) {
+    return { text: `H-${days}`, cls: "bg-rose-100 text-rose-800 border border-rose-200" };
+  }
+  if (days <= 90) {
+    return { text: `H-${days}`, cls: "bg-amber-100 text-amber-800 border border-amber-200" };
+  }
+  if (days <= 180) {
+    return { text: `H-${days}`, cls: "bg-yellow-50 text-yellow-800 border border-yellow-200" };
+  }
+  return { text: "Aman", cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" };
+}
 
 export default function MasterDataPage() {
   const { activeBusiness } = useBusinessStore();
@@ -47,10 +124,10 @@ export default function MasterDataPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [stockFilter, setStockFilter] = useState<"ALL" | "LOW" | "NEG">("ALL");
+  const [stockFilter, setStockFilter] = useState<"ALL" | "LOW" | "NEG" | "EXP90">("ALL");
   const [visibleCount, setVisibleCount] = useState(100);
 
-  // Unified Edit Modal (Harga Jual Rp, HPP Rp, % Keuntungan Otomatis, Stok)
+  // Unified Edit Modal (Harga Jual Rp, HPP Rp, % Keuntungan Otomatis, Batch/Tgl Beli/Expired/Stok)
   const [editingProduct, setEditingProduct] = useState<MockProduct | null>(null);
   const [editUnitIndex, setEditUnitIndex] = useState(0);
   const [editName, setEditName] = useState("");
@@ -58,11 +135,12 @@ export default function MasterDataPage() {
   const [editBarcode, setEditBarcode] = useState("");
   const [editHpp, setEditHpp] = useState<number>(0);
   const [editSellPrice, setEditSellPrice] = useState<number>(0);
-  const [editStock, setEditStock] = useState<number>(0);
+  const [editBatches, setEditBatches] = useState<EditableBatchRow[]>([]);
   const [editReason, setEditReason] = useState("");
+  const [editNotice, setEditNotice] = useState<string | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  // Add Product Modal (HPP Rp + Harga Jual Rp -> % Keuntungan otomatis)
+  // Add Product Modal (HPP Rp + Harga Jual Rp -> % Keuntungan otomatis + Batch Awal)
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState("");
@@ -71,6 +149,9 @@ export default function MasterDataPage() {
   const [newHpp, setNewHpp] = useState<number>(0);
   const [newSellPrice, setNewSellPrice] = useState<number>(0);
   const [newStock, setNewStock] = useState<number>(0);
+  const [newBatchNumber, setNewBatchNumber] = useState("");
+  const [newPurchaseDate, setNewPurchaseDate] = useState(() => getTodayDateInput());
+  const [newExpiredDate, setNewExpiredDate] = useState("");
   const [isSavingNew, setIsSavingNew] = useState(false);
 
   const loadProducts = async () => {
@@ -113,6 +194,11 @@ export default function MasterDataPage() {
       if (categoryFilter !== "ALL" && p.category !== categoryFilter) return false;
       if (stockFilter === "LOW" && p.totalStock > p.minStock) return false;
       if (stockFilter === "NEG" && p.totalStock >= 0) return false;
+      if (stockFilter === "EXP90") {
+        const primary = getPrimaryBatch(p);
+        if (!primary || Number(primary.quantity) <= 0) return false;
+        if (getDaysUntilExpiration(primary.expiredDate) > 90) return false;
+      }
       if (q) {
         return (
           p.name.toLowerCase().includes(q) ||
@@ -131,11 +217,15 @@ export default function MasterDataPage() {
     const totalSku = products.length;
     const lowCount = products.filter((p) => p.totalStock <= p.minStock).length;
     const negCount = products.filter((p) => p.totalStock < 0).length;
+    const expSoonCount = products.filter((p) => {
+      const primary = getPrimaryBatch(p);
+      return primary && Number(primary.quantity) > 0 && getDaysUntilExpiration(primary.expiredDate) <= 90;
+    }).length;
     const totalAsset = products.reduce((sum, p) => {
       const unitBuy = p.units[0]?.buyPrice || 0;
       return sum + p.totalStock * unitBuy;
     }, 0);
-    return { totalSku, lowCount, negCount, totalAsset };
+    return { totalSku, lowCount, negCount, expSoonCount, totalAsset };
   }, [products]);
 
   const openEditModal = (product: MockProduct) => {
@@ -147,8 +237,54 @@ export default function MasterDataPage() {
     setEditBarcode(product.barcode || "");
     setEditHpp(u ? Number(u.buyPrice || 0) : 0);
     setEditSellPrice(u ? Number(u.sellPrice || 0) : 0);
-    setEditStock(Number(product.totalStock || 0));
+    setEditBatches(
+      (product.batches || []).map((b, idx) => ({
+        localKey: b.id || `existing-${idx}-${Date.now()}`,
+        id: b.id,
+        batchNumber: b.batchNumber,
+        purchaseDate: toDateInputValue(b.purchaseDate),
+        expiredDate: toDateInputValue(b.expiredDate) || "2027-12-31",
+        quantity: Number(b.quantity || 0),
+        buyPrice: Number(b.buyPrice || (u ? u.buyPrice : 0) || 0),
+      }))
+    );
     setEditReason("");
+    setEditNotice(null);
+  };
+
+  const handleAddBatchRow = () => {
+    const today = getTodayDateInput();
+    const compactDate = today.replace(/-/g, "");
+    const nextNum = editBatches.length + 1;
+    const baseUnitObj = editingProduct?.units.find((u) => u.isBaseUnit) || editingProduct?.units[0];
+    const defaultBuy = editUnitIndex === 0 ? editHpp : Number(baseUnitObj?.buyPrice || editHpp || 0);
+    const defaultExpYear = new Date().getFullYear() + 1;
+    const suggestedExp = `${defaultExpYear}-${today.slice(5)}`;
+    setEditBatches((prev) => [
+      ...prev,
+      {
+        localKey: `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        batchNumber: `BCH-${compactDate}-${String(nextNum).padStart(2, "0")}`,
+        purchaseDate: today,
+        expiredDate: suggestedExp,
+        quantity: 0,
+        buyPrice: defaultBuy,
+      },
+    ]);
+  };
+
+  const handleUpdateBatchField = <K extends keyof EditableBatchRow>(
+    localKey: string,
+    field: K,
+    value: EditableBatchRow[K]
+  ) => {
+    setEditBatches((prev) =>
+      prev.map((row) => (row.localKey === localKey ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const handleRemoveBatchRow = (localKey: string) => {
+    setEditBatches((prev) => prev.filter((row) => row.localKey !== localKey));
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -158,6 +294,26 @@ export default function MasterDataPage() {
       alert("Nama produk wajib diisi.");
       return;
     }
+
+    const seenNums = new Set<string>();
+    for (const b of editBatches) {
+      if (!b.batchNumber.trim()) {
+        alert("Nomor batch tidak boleh kosong.");
+        return;
+      }
+      if (!b.expiredDate) {
+        alert(`Tanggal expired untuk batch "${b.batchNumber}" wajib diisi.`);
+        return;
+      }
+      const key = b.batchNumber.trim().toLowerCase();
+      if (seenNums.has(key)) {
+        alert(`Nomor batch "${b.batchNumber}" duplikat! Harap bedakan nomor tiap batch.`);
+        return;
+      }
+      seenNums.add(key);
+    }
+
+    const computedTotalStock = editBatches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
 
     setIsSavingEdit(true);
     try {
@@ -201,23 +357,35 @@ export default function MasterDataPage() {
             totalStock: editingProduct.totalStock,
             buyPrice: targetUnit.buyPrice,
             sellPrice: targetUnit.sellPrice,
+            batchCount: editingProduct.batches?.length || 0,
           },
           newData: {
             name: editName.trim(),
             category: editCategory.trim() || "Umum",
             barcode: editBarcode.trim(),
-            totalStock: Number(editStock),
-            units: updatedUnits.length > 0 ? updatedUnits : [
-              {
-                unitName: targetUnit.unitName,
-                conversionFactor: 1,
-                isBaseUnit: true,
-                buyPrice: Number(editHpp || 0),
-                sellPrice: Number(editSellPrice || 0),
-              },
-            ],
+            totalStock: computedTotalStock,
+            units:
+              updatedUnits.length > 0
+                ? updatedUnits
+                : [
+                    {
+                      unitName: targetUnit.unitName,
+                      conversionFactor: 1,
+                      isBaseUnit: true,
+                      buyPrice: Number(editHpp || 0),
+                      sellPrice: Number(editSellPrice || 0),
+                    },
+                  ],
+            batches: editBatches.map((b) => ({
+              id: b.id,
+              batchNumber: b.batchNumber.trim(),
+              purchaseDate: b.purchaseDate || null,
+              expiredDate: b.expiredDate,
+              quantity: Number(b.quantity || 0),
+              buyPrice: Number(b.buyPrice || 0),
+            })),
           },
-          reason: editReason.trim() || "Perubahan harga/HPP/stok via Master Data",
+          reason: editReason.trim() || "Perubahan harga/HPP/batch/expired via Master Data",
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -226,6 +394,11 @@ export default function MasterDataPage() {
         return;
       }
 
+      if (json?.meta?.softZeroedBatches > 0) {
+        setEditNotice(
+          `${json.meta.softZeroedBatches} batch lama yang sudah memiliki riwayat transaksi di-set Qty 0 agar histori faktur tetap aman.`
+        );
+      }
       setEditingProduct(null);
       await loadProducts();
     } catch {
@@ -257,6 +430,9 @@ export default function MasterDataPage() {
           buyPrice: Number(newHpp || 0),
           sellPrice: Number(newSellPrice || 0),
           initialStock: Number(newStock || 0),
+          batchNumber: newBatchNumber.trim() || undefined,
+          purchaseDate: newPurchaseDate || null,
+          expiredDate: newExpiredDate || undefined,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -272,6 +448,9 @@ export default function MasterDataPage() {
       setNewHpp(0);
       setNewSellPrice(0);
       setNewStock(0);
+      setNewBatchNumber("");
+      setNewPurchaseDate(getTodayDateInput());
+      setNewExpiredDate("");
       await loadProducts();
     } catch {
       alert("Terjadi kesalahan saat menambah produk.");
@@ -279,6 +458,13 @@ export default function MasterDataPage() {
       setIsSavingNew(false);
     }
   };
+
+  const editTotalBatchStock = editBatches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
+  const removedExistingCount = editingProduct
+    ? (editingProduct.batches || []).filter(
+        (orig) => !editBatches.some((b) => b.id && b.id === orig.id)
+      ).length
+    : 0;
 
   const editProfitRp = editSellPrice - editHpp;
   const editProfitPct = editHpp > 0 ? calculateMarginPercentage(editHpp, editSellPrice) : 0;
@@ -376,19 +562,24 @@ export default function MasterDataPage() {
             </option>
           ))}
         </select>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[
             { key: "ALL", label: "Semua" },
             { key: "LOW", label: "Menipis" },
             { key: "NEG", label: "Negatif" },
+            { key: "EXP90", label: `Segera ED${stats.expSoonCount > 0 ? ` (${stats.expSoonCount})` : ""}` },
           ].map((f) => (
             <button
               key={f.key}
               type="button"
               onClick={() => setStockFilter(f.key as typeof stockFilter)}
-              className={`px-3 h-9 rounded-lg text-xs font-semibold border transition-colors ${
+              className={`px-3 h-9 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
                 stockFilter === f.key
-                  ? "bg-slate-800 text-white border-slate-800"
+                  ? f.key === "EXP90"
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : "bg-slate-800 text-white border-slate-800"
+                  : f.key === "EXP90" && stats.expSoonCount > 0
+                  ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
                   : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               }`}
             >
@@ -397,6 +588,22 @@ export default function MasterDataPage() {
           ))}
         </div>
       </div>
+
+      {editNotice && (
+        <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2.5 rounded-xl text-xs">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>{editNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditNotice(null)}
+            className="text-[11px] font-bold text-amber-700 hover:underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* Products Table */}
       <div className="bg-white rounded-xl border shadow-xs overflow-hidden">
@@ -407,12 +614,14 @@ export default function MasterDataPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[760px]">
+            <table className="w-full text-left text-xs min-w-[980px]">
               <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
                 <tr>
                   <th className="p-3">Produk &amp; SKU</th>
                   <th className="p-3">Kategori</th>
                   <th className="p-3">Satuan</th>
+                  <th className="p-3">Batch &amp; Tgl Beli</th>
+                  <th className="p-3">Expired</th>
                   {canViewHpp && <th className="p-3 text-right">HPP (Rp)</th>}
                   <th className="p-3 text-right">Harga Jual (Rp)</th>
                   {canViewHpp && <th className="p-3 text-right">Keuntungan</th>}
@@ -423,7 +632,7 @@ export default function MasterDataPage() {
               <tbody className="divide-y text-slate-700">
                 {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 8 : 6} className="p-8 text-center text-slate-400">
+                    <td colSpan={canEdit ? 10 : 7} className="p-8 text-center text-slate-400">
                       Produk tidak ditemukan.
                     </td>
                   </tr>
@@ -436,6 +645,9 @@ export default function MasterDataPage() {
                     const profitPct = buy > 0 ? calculateMarginPercentage(buy, sell) : 0;
                     const isLow = product.totalStock <= product.minStock;
                     const isNeg = product.totalStock < 0;
+                    const primaryBatch = getPrimaryBatch(product);
+                    const batchCount = product.batches?.length || 0;
+                    const expBadge = primaryBatch ? getCompactExpBadge(primaryBatch.expiredDate) : null;
 
                     return (
                       <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
@@ -454,6 +666,42 @@ export default function MasterDataPage() {
                         </td>
                         <td className="p-3 font-medium text-slate-700">
                           {product.units.map((un) => un.unitName).join(", ") || product.baseUnit}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {primaryBatch ? (
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[11px] font-semibold text-slate-800">
+                                  {primaryBatch.batchNumber}
+                                </span>
+                                {batchCount > 1 && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    +{batchCount - 1} batch
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                <CalendarDays className="h-3 w-3" />
+                                Beli: {formatDateShort(primaryBatch.purchaseDate)}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">-</span>
+                          )}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {primaryBatch && expBadge ? (
+                            <div className="space-y-0.5">
+                              <div className="font-mono text-[11px] font-bold text-slate-800">
+                                {formatDateShort(primaryBatch.expiredDate)}
+                              </div>
+                              <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded ${expBadge.cls}`}>
+                                {expBadge.text}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">-</span>
+                          )}
                         </td>
                         {canViewHpp && (
                           <td className="p-3 text-right font-mono text-slate-600 whitespace-nowrap">
@@ -532,17 +780,17 @@ export default function MasterDataPage() {
         </div>
       </div>
 
-      {/* UNIFIED EDIT MODAL: Harga Jual (Rp), HPP (Rp), % Keuntungan Otomatis & Stok */}
+      {/* UNIFIED EDIT MODAL: Harga Jual (Rp), HPP (Rp), % Keuntungan Otomatis, Batch/Tgl Beli/Expired & Stok */}
       {editingProduct && (
         <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
-          <DialogContent onClose={() => setEditingProduct(null)} className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogContent onClose={() => setEditingProduct(null)} className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <Pencil className="h-4 w-4 text-emerald-600" />
-                Edit Produk — Harga, HPP &amp; Stok
+                Edit Produk — Harga, HPP, Batch &amp; Expired
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Masukkan HPP dan Harga Jual dalam Rupiah. Persentase keuntungan dihitung otomatis dari keduanya.
+                Kelola harga jual/HPP serta tambah, edit, kurangi, atau hapus batch (tanggal beli &amp; expired). Total stok dihitung otomatis dari jumlah seluruh batch.
               </DialogDescription>
             </DialogHeader>
 
@@ -653,29 +901,233 @@ export default function MasterDataPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Stok ({editingProduct.baseUnit})
-                  </label>
-                  <Input
-                    type="number"
-                    step="1"
-                    value={editStock}
-                    onChange={(e) => setEditStock(Number(e.target.value))}
-                    className="font-mono font-bold"
-                  />
+              {/* Manajemen Batch Produk (No. Batch, Tgl Beli, Expired, Qty, HPP per Batch) */}
+              <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <div>
+                      <span className="font-bold text-slate-800 block leading-tight">
+                        Daftar Batch Produk ({editBatches.length})
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        Total Stok:{" "}
+                        <strong className="font-mono text-slate-900">
+                          {editTotalBatchStock} {editingProduct.baseUnit}
+                        </strong>{" "}
+                        (otomatis dari seluruh batch)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {editBatches.length > 0 && canViewHpp && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setEditBatches((prev) =>
+                            prev.map((row) => ({ ...row, buyPrice: Number(editHpp || 0) }))
+                          )
+                        }
+                        className="h-7 px-2 text-[10px] font-semibold"
+                        title="Terapkan nilai HPP di atas ke semua batch"
+                      >
+                        Samakan HPP Batch
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleAddBatchRow}
+                      className="h-7 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-1" />
+                      Tambah Batch
+                    </Button>
+                  </div>
                 </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
-                    Alasan Perubahan (Opsional)
-                  </label>
-                  <Input
-                    placeholder="Mis. Koreksi stok opname / kenaikan PBF"
-                    value={editReason}
-                    onChange={(e) => setEditReason(e.target.value)}
-                  />
-                </div>
+
+                {editBatches.length === 0 ? (
+                  <div className="text-center py-4 bg-white rounded-lg border border-dashed border-slate-300 text-slate-500 text-[11px]">
+                    Belum ada batch untuk produk ini (total stok akan menjadi <strong>0</strong>). Klik{" "}
+                    <strong>+ Tambah Batch</strong> untuk menambahkan stok baru beserta tanggal beli &amp; expired.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                    {editBatches.map((batch, idx) => {
+                      const rowExpInfo = batch.expiredDate
+                        ? getExpirationBadge(`${batch.expiredDate}T00:00:00.000Z`)
+                        : null;
+                      return (
+                        <div
+                          key={batch.localKey}
+                          className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2 shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[10px] font-bold text-slate-400">
+                                Batch #{idx + 1}
+                              </span>
+                              {!batch.id && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                                  BARU
+                                </span>
+                              )}
+                              {rowExpInfo && (
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${rowExpInfo.badgeColor}`}
+                                >
+                                  {rowExpInfo.label}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveBatchRow(batch.localKey)}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-1.5 py-0.5 rounded transition-colors"
+                              title="Hapus batch ini"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Hapus
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <div className="sm:col-span-3">
+                              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
+                                No. Batch *
+                              </label>
+                              <Input
+                                required
+                                value={batch.batchNumber}
+                                onChange={(e) =>
+                                  handleUpdateBatchField(batch.localKey, "batchNumber", e.target.value)
+                                }
+                                placeholder="BCH-001"
+                                className="h-8 text-[11px] font-mono"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
+                                Tgl Beli
+                              </label>
+                              <Input
+                                type="date"
+                                value={batch.purchaseDate}
+                                onChange={(e) =>
+                                  handleUpdateBatchField(batch.localKey, "purchaseDate", e.target.value)
+                                }
+                                className="h-8 text-[11px] font-mono px-2"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
+                                Tgl Expired *
+                              </label>
+                              <Input
+                                required
+                                type="date"
+                                value={batch.expiredDate}
+                                onChange={(e) =>
+                                  handleUpdateBatchField(batch.localKey, "expiredDate", e.target.value)
+                                }
+                                className="h-8 text-[11px] font-mono px-2"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
+                                Qty ({editingProduct.baseUnit})
+                              </label>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateBatchField(
+                                      batch.localKey,
+                                      "quantity",
+                                      Math.max(0, Number(batch.quantity || 0) - 1)
+                                    )
+                                  }
+                                  className="h-8 w-7 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center shrink-0"
+                                  title="Kurangi 1"
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                                <Input
+                                  type="number"
+                                  step="1"
+                                  value={batch.quantity}
+                                  onChange={(e) =>
+                                    handleUpdateBatchField(
+                                      batch.localKey,
+                                      "quantity",
+                                      Number(e.target.value)
+                                    )
+                                  }
+                                  className="h-8 text-[11px] font-mono font-bold text-center px-1"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateBatchField(
+                                      batch.localKey,
+                                      "quantity",
+                                      Number(batch.quantity || 0) + 1
+                                    )
+                                  }
+                                  className="h-8 w-7 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center shrink-0"
+                                  title="Tambah 1"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {canViewHpp && (
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <label className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">
+                                HPP Batch (Rp):
+                              </label>
+                              <Input
+                                type="number"
+                                min={0}
+                                step="1"
+                                value={batch.buyPrice}
+                                onChange={(e) =>
+                                  handleUpdateBatchField(
+                                    batch.localKey,
+                                    "buyPrice",
+                                    Number(e.target.value) || 0
+                                  )
+                                }
+                                className="h-7 text-[11px] font-mono w-36"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {removedExistingCount > 0 && (
+                  <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    {removedExistingCount} batch lama akan dihapus saat disimpan (bila sudah pernah dipakai transaksi, stoknya otomatis di-set <strong>0</strong> agar histori faktur tetap terjaga).
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Alasan Perubahan (Opsional)
+                </label>
+                <Input
+                  placeholder="Mis. Koreksi stok opname / pembelian batch baru / pembaruan tanggal expired"
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                />
               </div>
 
               <DialogFooter className="pt-2">
@@ -796,6 +1248,36 @@ export default function MasterDataPage() {
                   value={newStock}
                   onChange={(e) => setNewStock(Number(e.target.value) || 0)}
                   className="font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">No. Batch Awal</label>
+                <Input
+                  value={newBatchNumber}
+                  onChange={(e) => setNewBatchNumber(e.target.value)}
+                  placeholder="Otomatis jika kosong"
+                  className="font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Tanggal Beli</label>
+                <Input
+                  type="date"
+                  value={newPurchaseDate}
+                  onChange={(e) => setNewPurchaseDate(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Tanggal Expired</label>
+                <Input
+                  type="date"
+                  value={newExpiredDate}
+                  onChange={(e) => setNewExpiredDate(e.target.value)}
+                  className="font-mono"
                 />
               </div>
             </div>

@@ -24,12 +24,24 @@ const unitInputSchema = z.object({
 });
 
 const batchInputSchema = z.object({
-  id: z.string().optional(),
-  batchNumber: z.string().trim().min(1).max(80),
-  expiredDate: z.string().trim().min(1).max(40),
-  quantity: z.number().nonnegative().max(10000000).default(0),
+  id: z.string().trim().max(120).optional(),
+  batchNumber: z.string().trim().min(1, "Nomor batch wajib diisi").max(80),
+  purchaseDate: z.string().trim().max(40).nullable().optional(),
+  expiredDate: z.string().trim().min(1, "Tanggal expired wajib diisi").max(40),
+  quantity: z.number().min(-100000).max(10000000).default(0),
   buyPrice: z.number().nonnegative().max(1000000000).default(0),
 });
+
+function parseUtcDate(raw?: string | null): Date | null {
+  if (!raw || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const d = new Date(`${trimmed}T00:00:00.000Z`);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(trimmed);
+  return isNaN(d.getTime()) ? null : d;
+}
 
 const createProductSchema = z.object({
   businessId: z.string().max(100).optional(),
@@ -43,6 +55,7 @@ const createProductSchema = z.object({
   sellPrice: z.number().nonnegative().max(1000000000).default(0),
   initialStock: z.number().nonnegative().max(10000000).default(0),
   batchNumber: z.string().trim().max(80).optional(),
+  purchaseDate: z.string().trim().max(40).nullable().optional(),
   expiredDate: z.string().trim().max(40).optional(),
   supplierName: z.string().trim().max(200).optional(),
   isConsignment: z.boolean().optional(),
@@ -142,6 +155,7 @@ export async function GET(request: NextRequest) {
         batches: Array<{
           id: string;
           batchNumber: string;
+          purchaseDate: string | null;
           expiredDate: string;
           quantity: number;
           buyPrice: number;
@@ -186,10 +200,15 @@ export async function GET(request: NextRequest) {
           json_build_object(
             'id', b.id,
             'batchNumber', b."batchNumber",
+            'purchaseDate', CASE
+              WHEN b."purchaseDate" IS NOT NULL
+              THEN to_char(b."purchaseDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+              ELSE NULL
+            END,
             'expiredDate', to_char(b."expiredDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             'quantity', b.quantity::float8,
             'buyPrice', b."buyPrice"::float8
-          ) ORDER BY b."expiredDate" ASC
+          ) ORDER BY b."expiredDate" ASC, b."createdAt" ASC
         ) AS batches
         FROM "ProductBatch" b
         WHERE b."productId" = p.id
@@ -233,6 +252,7 @@ export async function GET(request: NextRequest) {
         batches: batchesRaw.map((b) => ({
           id: b.id,
           batchNumber: b.batchNumber,
+          purchaseDate: b.purchaseDate || null,
           expiredDate: b.expiredDate,
           quantity: Number(b.quantity),
           buyPrice: canViewHpp ? Number(b.buyPrice) : 0,
@@ -380,36 +400,46 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      if (body.initialStock > 0 && baseProductUnitId) {
-        const batchNumber = body.batchNumber || `BCH-${Date.now().toString().slice(-6)}`;
-        const expDate = body.expiredDate ? new Date(body.expiredDate) : new Date("2027-12-31");
+      const shouldCreateBatch =
+        baseProductUnitId &&
+        (body.initialStock > 0 ||
+          Boolean(body.batchNumber?.trim()) ||
+          Boolean(body.expiredDate?.trim()) ||
+          Boolean(body.purchaseDate?.trim()));
+      if (shouldCreateBatch) {
+        const batchNumber = body.batchNumber?.trim() || `BCH-${Date.now().toString().slice(-6)}`;
+        const expDate = parseUtcDate(body.expiredDate) || new Date("2027-12-31T00:00:00.000Z");
+        const buyDate = parseUtcDate(body.purchaseDate);
         const batch = await tx.productBatch.create({
           data: {
             businessId: business.id,
             productId: product.id,
             productUnitId: baseProductUnitId,
             batchNumber,
-            expiredDate: isNaN(expDate.getTime()) ? new Date("2027-12-31") : expDate,
+            purchaseDate: buyDate,
+            expiredDate: expDate,
             quantity: body.initialStock,
             buyPrice: body.buyPrice,
           },
         });
-        await tx.stockCard.create({
-          data: {
-            businessId: business.id,
-            productId: product.id,
-            batchId: batch.id,
-            transactionType: StockTransactionType.ADJUSTMENT,
-            transactionRef: `INIT-${batchNumber}`,
-            quantityIn: body.initialStock,
-            quantityOut: 0,
-            balanceBefore: 0,
-            balanceAfter: body.initialStock,
-            unitId: baseUnitId,
-            notes: "Stok awal penambahan produk",
-            createdById: session.user.id,
-          },
-        });
+        if (body.initialStock > 0) {
+          await tx.stockCard.create({
+            data: {
+              businessId: business.id,
+              productId: product.id,
+              batchId: batch.id,
+              transactionType: StockTransactionType.ADJUSTMENT,
+              transactionRef: `INIT-${batchNumber}`,
+              quantityIn: body.initialStock,
+              quantityOut: 0,
+              balanceBefore: 0,
+              balanceAfter: body.initialStock,
+              unitId: baseUnitId,
+              notes: "Stok awal penambahan produk",
+              createdById: session.user.id,
+            },
+          });
+        }
       }
 
       return product;
@@ -499,6 +529,30 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    const hasExplicitBatches = Array.isArray(newData.batches);
+    if (hasExplicitBatches && newData.batches) {
+      const seenBatchNumbers = new Set<string>();
+      for (const b of newData.batches) {
+        const key = b.batchNumber.trim().toLowerCase();
+        if (seenBatchNumbers.has(key)) {
+          return NextResponse.json(
+            { success: false, message: `Nomor batch "${b.batchNumber}" duplikat. Setiap batch dalam satu produk harus memiliki nomor unik.` },
+            { status: 400 }
+          );
+        }
+        seenBatchNumbers.add(key);
+        if (!parseUtcDate(b.expiredDate)) {
+          return NextResponse.json(
+            { success: false, message: `Tanggal expired untuk batch "${b.batchNumber}" tidak valid.` },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    let deletedBatches = 0;
+    let softZeroedBatches = 0;
+
     await prisma.$transaction(async (tx) => {
       const updateProductData: Record<string, any> = {};
       if (newData.name) updateProductData.name = newData.name;
@@ -559,8 +613,13 @@ export async function PUT(request: NextRequest) {
                 conversionFactor: u.conversionFactor || existingPu.conversionFactor,
               },
             });
-            // Keep base batch buyPrice synced with updated HPP for single-batch stock valuation accuracy
-            if (Math.abs(oldBuy - u.buyPrice) > 0.01 && existingPu.isBaseUnit && product.productBatches.length > 0) {
+            // Keep base batch buyPrice synced with updated HPP only when caller did not submit explicit per-batch data
+            if (
+              !hasExplicitBatches &&
+              Math.abs(oldBuy - u.buyPrice) > 0.01 &&
+              existingPu.isBaseUnit &&
+              product.productBatches.length > 0
+            ) {
               await tx.productBatch.updateMany({
                 where: { productId: product.id, productUnitId: existingPu.id },
                 data: { buyPrice: u.buyPrice },
@@ -594,29 +653,186 @@ export async function PUT(request: NextRequest) {
         }
       }
 
-      if (newData.batches && newData.batches.length > 0) {
+      if (hasExplicitBatches && newData.batches) {
         const basePu = product.productUnits.find((pu) => pu.isBaseUnit) || product.productUnits[0];
         if (basePu) {
-          for (const b of newData.batches) {
-            const expDate = new Date(b.expiredDate);
-            const validDate = isNaN(expDate.getTime()) ? new Date("2027-12-31") : expDate;
-            await tx.productBatch.upsert({
-              where: { productId_batchNumber: { productId: product.id, batchNumber: b.batchNumber } },
-              update: {
-                quantity: b.quantity,
-                expiredDate: validDate,
-                buyPrice: b.buyPrice,
-              },
-              create: {
-                businessId: product.businessId,
-                productId: product.id,
-                productUnitId: basePu.id,
-                batchNumber: b.batchNumber,
-                expiredDate: validDate,
-                quantity: b.quantity,
-                buyPrice: b.buyPrice,
-              },
-            });
+          const existingById = new Map(product.productBatches.map((eb) => [eb.id, eb]));
+          const existingByNum = new Map(
+            product.productBatches.map((eb) => [eb.batchNumber.trim().toLowerCase(), eb])
+          );
+          const keptExistingIds = new Set<string>();
+          let runningTotal = product.productBatches.reduce((sum, eb) => sum + Number(eb.quantity), 0);
+          const txRef = `BCH-${Date.now().toString().slice(-6)}`;
+
+          // Match each submitted batch against existing batches of THIS product only
+          const resolvedEntries = newData.batches.map((b) => {
+            const trimmedNum = b.batchNumber.trim();
+            let existing = b.id ? existingById.get(b.id) : undefined;
+            if (!existing) {
+              const byNum = existingByNum.get(trimmedNum.toLowerCase());
+              if (byNum && !keptExistingIds.has(byNum.id)) {
+                existing = byNum;
+              }
+            }
+            if (existing) keptExistingIds.add(existing.id);
+            return { input: b, trimmedNum, existing };
+          });
+
+          // Temporarily rename colliding existing batchNumbers so simultaneous swaps (e.g. A<->B) never fail unique constraint
+          const incomingLowerSet = new Set(resolvedEntries.map((r) => r.trimmedNum.toLowerCase()));
+          const tmpStamp = Date.now();
+          for (const eb of product.productBatches) {
+            const match = resolvedEntries.find((r) => r.existing?.id === eb.id);
+            const oldLower = eb.batchNumber.trim().toLowerCase();
+            const isRenaming = match && match.trimmedNum.toLowerCase() !== oldLower;
+            const isBeingRemoved = !keptExistingIds.has(eb.id);
+            if ((isRenaming || isBeingRemoved) && incomingLowerSet.has(oldLower)) {
+              await tx.productBatch.update({
+                where: { id: eb.id },
+                data: { batchNumber: `__TMP_${eb.id.slice(-8)}_${tmpStamp}` },
+              });
+            }
+          }
+
+          // Delete or soft-zero removed batches (respecting historical FK links)
+          for (const eb of product.productBatches) {
+            if (keptExistingIds.has(eb.id)) continue;
+            const [scCnt, siCnt, oiCnt, prCnt, srCnt] = await Promise.all([
+              tx.stockCard.count({ where: { batchId: eb.id } }),
+              tx.saleItem.count({ where: { batchId: eb.id } }),
+              tx.stockOpnameItem.count({ where: { batchId: eb.id } }),
+              tx.purchaseReturnItem.count({ where: { batchId: eb.id } }),
+              tx.saleReturnItem.count({ where: { batchId: eb.id } }),
+            ]);
+            const oldQty = Number(eb.quantity);
+            const hasRefs = scCnt + siCnt + oiCnt + prCnt + srCnt > 0;
+            if (hasRefs) {
+              await tx.productBatch.update({
+                where: { id: eb.id },
+                data: { quantity: 0 },
+              });
+              softZeroedBatches += 1;
+              if (Math.abs(oldQty) > 0.0001) {
+                const balanceAfter = runningTotal - oldQty;
+                await tx.stockCard.create({
+                  data: {
+                    businessId: product.businessId,
+                    productId: product.id,
+                    batchId: eb.id,
+                    transactionType: StockTransactionType.OPNAME,
+                    transactionRef: txRef,
+                    quantityIn: oldQty < 0 ? Math.abs(oldQty) : 0,
+                    quantityOut: oldQty > 0 ? oldQty : 0,
+                    balanceBefore: runningTotal,
+                    balanceAfter,
+                    unitId: basePu.unitId,
+                    notes: reason || `Batch ${eb.batchNumber} dikosongkan (histori terjaga)`,
+                    createdById: session.user.id,
+                  },
+                });
+                runningTotal = balanceAfter;
+              }
+            } else {
+              await tx.productBatch.delete({ where: { id: eb.id } });
+              deletedBatches += 1;
+              if (Math.abs(oldQty) > 0.0001) {
+                const balanceAfter = runningTotal - oldQty;
+                await tx.stockCard.create({
+                  data: {
+                    businessId: product.businessId,
+                    productId: product.id,
+                    batchId: null,
+                    transactionType: StockTransactionType.OPNAME,
+                    transactionRef: txRef,
+                    quantityIn: oldQty < 0 ? Math.abs(oldQty) : 0,
+                    quantityOut: oldQty > 0 ? oldQty : 0,
+                    balanceBefore: runningTotal,
+                    balanceAfter,
+                    unitId: basePu.unitId,
+                    notes: reason || `Hapus batch ${eb.batchNumber} dari Master Data`,
+                    createdById: session.user.id,
+                  },
+                });
+                runningTotal = balanceAfter;
+              }
+            }
+          }
+
+          // Update existing & create new batches
+          for (const { input: b, trimmedNum, existing } of resolvedEntries) {
+            const validExpDate = parseUtcDate(b.expiredDate) || new Date("2027-12-31T00:00:00.000Z");
+            const validBuyDate =
+              b.purchaseDate !== undefined
+                ? parseUtcDate(b.purchaseDate)
+                : existing?.purchaseDate ?? null;
+
+            if (existing) {
+              const oldQty = Number(existing.quantity);
+              const delta = b.quantity - oldQty;
+              await tx.productBatch.update({
+                where: { id: existing.id },
+                data: {
+                  batchNumber: trimmedNum,
+                  purchaseDate: validBuyDate,
+                  expiredDate: validExpDate,
+                  quantity: b.quantity,
+                  buyPrice: b.buyPrice,
+                },
+              });
+              if (Math.abs(delta) > 0.0001) {
+                const balanceAfter = runningTotal + delta;
+                await tx.stockCard.create({
+                  data: {
+                    businessId: product.businessId,
+                    productId: product.id,
+                    batchId: existing.id,
+                    transactionType: StockTransactionType.OPNAME,
+                    transactionRef: txRef,
+                    quantityIn: delta > 0 ? delta : 0,
+                    quantityOut: delta < 0 ? Math.abs(delta) : 0,
+                    balanceBefore: runningTotal,
+                    balanceAfter,
+                    unitId: basePu.unitId,
+                    notes: reason || `Edit batch ${trimmedNum} dari Master Data`,
+                    createdById: session.user.id,
+                  },
+                });
+                runningTotal = balanceAfter;
+              }
+            } else {
+              const createdBatch = await tx.productBatch.create({
+                data: {
+                  businessId: product.businessId,
+                  productId: product.id,
+                  productUnitId: basePu.id,
+                  batchNumber: trimmedNum,
+                  purchaseDate: validBuyDate,
+                  expiredDate: validExpDate,
+                  quantity: b.quantity,
+                  buyPrice: b.buyPrice,
+                },
+              });
+              if (Math.abs(b.quantity) > 0.0001) {
+                const balanceAfter = runningTotal + b.quantity;
+                await tx.stockCard.create({
+                  data: {
+                    businessId: product.businessId,
+                    productId: product.id,
+                    batchId: createdBatch.id,
+                    transactionType: StockTransactionType.OPNAME,
+                    transactionRef: txRef,
+                    quantityIn: b.quantity > 0 ? b.quantity : 0,
+                    quantityOut: b.quantity < 0 ? Math.abs(b.quantity) : 0,
+                    balanceBefore: runningTotal,
+                    balanceAfter,
+                    unitId: basePu.unitId,
+                    notes: reason || `Tambah batch ${trimmedNum} dari Master Data`,
+                    createdById: session.user.id,
+                  },
+                });
+                runningTotal = balanceAfter;
+              }
+            }
           }
         }
       } else if (newData.totalStock !== undefined) {
@@ -693,6 +909,10 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: `Perubahan data obat "${newData.name || product.name}" berhasil disimpan ke database!`,
+      meta: {
+        deletedBatches,
+        softZeroedBatches,
+      },
     });
   } catch (error: any) {
     console.error("[API Products PUT Error]", error?.message || error);

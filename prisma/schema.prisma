@@ -592,6 +592,7 @@ model ProductBatch {
   productId     String
   productUnitId String
   batchNumber   String
+  purchaseDate  DateTime?
   expiredDate   DateTime
   quantity      Decimal  @db.Decimal(12, 4)
   buyPrice      Decimal  @db.Decimal(15, 2)

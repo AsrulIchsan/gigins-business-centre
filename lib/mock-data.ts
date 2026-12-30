@@ -10,6 +10,7 @@ export interface MockProductUnit {
 export interface MockBatch {
   id: string;
   batchNumber: string;
+  purchaseDate?: string | null; // ISO string or null
   expiredDate: string; // ISO string
   quantity: number; // in base units
   buyPrice: number;
