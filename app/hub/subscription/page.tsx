@@ -3,12 +3,13 @@
 /**
  * /hub/subscription/page.tsx
  * Menu "Token & Langganan" untuk OWNER di samping "Login & Audit Logs".
- * - Menampilkan status masa aktif token akses
- * - Form input kode token akses (+30 hari)
- * - Foto QRIS pembayaran perpanjangan yang diunggah oleh Developer + tombol konfirmasi WhatsApp
+ * - Status masa aktif, reminder H-3, dan masa tenggang 1 hari
+ * - Pembayaran perpanjangan via QRIS Developer
+ * - Upload / ambil foto bukti transfer (< 1 MB) -> verifikasi Developer -> auto-terima token baru
+ * - Form input token akses (+30 hari) & tombol 1-klik aktifkan token yang sudah disetujui
  */
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -21,8 +22,17 @@ import {
   Phone,
   ArrowRight,
   CalendarClock,
+  Upload,
+  Camera,
+  Receipt,
+  Copy,
+  Check,
+  Clock,
+  Eye,
+  X,
 } from "lucide-react";
 import { HubHeader } from "@/components/hub/hub-header";
+import { compressProductImage } from "@/lib/image-compress";
 import { formatRupiah } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,9 +42,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 interface SubscriptionInfo {
   enabled: boolean;
   expiresAt: string | null;
+  graceUntil: string | null;
   isActive: boolean;
+  isInGracePeriod: boolean;
   isExpired: boolean;
+  isLocked: boolean;
+  shouldShowReminder: boolean;
   daysRemaining: number;
+  graceHoursRemaining: number;
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
   priceRupiah: number;
@@ -42,6 +57,21 @@ interface SubscriptionInfo {
   qrisImageUrl: string;
   paymentNote: string;
   whatsappContact: string;
+}
+
+interface OwnerProofItem {
+  id: string;
+  amountRupiah: number;
+  proofSizeBytes: number;
+  notes: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewedAt: string | null;
+  reviewNotes: string | null;
+  issuedTokenCode: string | null;
+  issuedTokenStatus: "UNUSED" | "REDEEMED" | "REVOKED" | null;
+  issuedDuration: number;
+  createdAt: string;
+  imageUrl: string;
 }
 
 function formatWib(iso?: string | null): string {
@@ -70,19 +100,42 @@ function SubscriptionContent() {
   const searchParams = useSearchParams();
   const isExpiredRedirect = searchParams.get("expired") === "1";
 
+  const proofFileRef = useRef<HTMLInputElement | null>(null);
+  const proofCamRef = useRef<HTMLInputElement | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [sub, setSub] = useState<SubscriptionInfo | null>(null);
+  const [proofs, setProofs] = useState<OwnerProofItem[]>([]);
   const [tokenInput, setTokenInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  const loadStatus = async () => {
+  // Proof upload form
+  const [proofPreview, setProofPreview] = useState("");
+  const [proofMeta, setProofMeta] = useState<{ origKb: number; compKb: number } | null>(null);
+  const [proofAmount, setProofAmount] = useState<number>(499000);
+  const [proofNotes, setProofNotes] = useState("");
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+
+  const loadAll = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/subscription/status", { cache: "no-store" });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.success) {
+      const [statusRes, proofsRes] = await Promise.all([
+        fetch("/api/subscription/status", { cache: "no-store" }),
+        fetch("/api/subscription/proofs", { cache: "no-store" }),
+      ]);
+      const data = await statusRes.json().catch(() => null);
+      if (statusRes.ok && data?.success) {
         setSub(data.subscription);
+        if (data.subscription?.priceRupiah) {
+          setProofAmount(Number(data.subscription.priceRupiah));
+        }
+      }
+      const pData = await proofsRes.json().catch(() => null);
+      if (proofsRes.ok && pData?.success && Array.isArray(pData.proofs)) {
+        setProofs(pData.proofs);
       }
     } catch {
       setFeedback({ type: "err", text: "Gagal memeriksa status langganan." });
@@ -92,19 +145,18 @@ function SubscriptionContent() {
   };
 
   useEffect(() => {
-    loadStatus();
+    loadAll();
   }, []);
 
-  const handleRedeem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!tokenInput.trim()) return;
+  const redeemCode = async (rawCode: string) => {
+    if (!rawCode.trim()) return;
     setSubmitting(true);
     setFeedback(null);
     try {
       const res = await fetch("/api/subscription/redeem", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: tokenInput.trim() }),
+        body: JSON.stringify({ code: rawCode.trim() }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
@@ -114,10 +166,73 @@ function SubscriptionContent() {
       setSub(json.subscription);
       setTokenInput("");
       setFeedback({ type: "ok", text: json.message || "Token akses berhasil diaktifkan!" });
+      await loadAll();
     } catch {
       setFeedback({ type: "err", text: "Koneksi gagal saat memverifikasi token." });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleProofFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    try {
+      const { dataUrl, sizeBytes, originalBytes } = await compressProductImage(file, 850 * 1024);
+      setProofPreview(dataUrl);
+      setProofMeta({
+        origKb: Math.round(originalBytes / 1024),
+        compKb: Math.round(sizeBytes / 1024),
+      });
+    } catch (err: any) {
+      setFeedback({ type: "err", text: err?.message || "Gagal memproses foto bukti transfer." });
+    } finally {
+      if (proofFileRef.current) proofFileRef.current.value = "";
+      if (proofCamRef.current) proofCamRef.current.value = "";
+    }
+  };
+
+  const handleSubmitProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!proofPreview) {
+      setFeedback({ type: "err", text: "Pilih atau ambil foto bukti transfer terlebih dahulu." });
+      return;
+    }
+    setUploadingProof(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/subscription/proofs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          proofDataUrl: proofPreview,
+          amountRupiah: Number(proofAmount || sub?.priceRupiah || 0),
+          notes: proofNotes.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setFeedback({ type: "err", text: json?.message || "Gagal mengirim bukti transfer." });
+        return;
+      }
+      setProofPreview("");
+      setProofMeta(null);
+      setProofNotes("");
+      setFeedback({ type: "ok", text: json.message });
+      await loadAll();
+    } catch {
+      setFeedback({ type: "err", text: "Koneksi gagal saat mengirim bukti transfer." });
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
+  const handleCopy = async (id: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 2000);
+    } catch {
+      alert(`Salin manual: ${code}`);
     }
   };
 
@@ -134,10 +249,10 @@ function SubscriptionContent() {
               Token Akses &amp; Langganan
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pantau masa aktif lisensi sistem, lakukan pembayaran perpanjangan via QRIS, dan masukkan token akses bulanan (30 hari).
+              Scan QRIS, kirim foto bukti transfer untuk diverifikasi Developer, terima token otomatis, dan aktifkan masa berlaku 30 hari.
             </p>
           </div>
-          {sub && !sub.isExpired && (
+          {sub && !sub.isLocked && (
             <Link href="/hub">
               <Button variant="outline" size="sm" className="text-xs font-bold">
                 Kembali ke Portal Bisnis <ArrowRight className="w-3.5 h-3.5 ml-1" />
@@ -146,13 +261,43 @@ function SubscriptionContent() {
           )}
         </div>
 
-        {(isExpiredRedirect || sub?.isExpired) && (
+        {/* Dynamic Status Banners */}
+        {(isExpiredRedirect || sub?.isLocked) && (
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-black text-sm">Akses Unit Bisnis Sementara Terkunci</p>
+              <p className="font-black text-sm">Akses Unit Bisnis Terkunci (Masa Tenggang Berakhir)</p>
               <p className="mt-0.5 leading-relaxed">
-                Masa aktif token akses Anda telah berakhir. Silakan scan QRIS di bawah untuk perpanjangan 30 hari, minta kode token dari Developer, lalu aktifkan token di kolom input untuk langsung membuka kembali seluruh akses bisnis.
+                Masa aktif dan masa tenggang 1 hari telah berakhir. Silakan scan QRIS, kirim foto bukti transfer di bawah, lalu aktifkan token yang otomatis dikirim setelah disetujui Developer.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {sub?.isInGracePeriod && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-black text-sm">
+                Masa Tenggang 1 Hari Aktif (Sisa ±{sub.graceHoursRemaining} Jam)
+              </p>
+              <p className="mt-0.5 leading-relaxed">
+                Masa aktif langganan telah lewat, namun seluruh unit bisnis <strong>masih bisa diakses sementara</strong> hingga{" "}
+                <b>{formatWib(sub.graceUntil)}</b> agar Anda dapat menyelesaikan pembayaran dan mengaktifkan token baru.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {sub?.isActive && sub?.shouldShowReminder && (
+          <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">
+                Pengingat: Langganan Berakhir dalam {sub.daysRemaining} Hari
+              </p>
+              <p className="mt-0.5">
+                Masa aktif berakhir pada <b>{formatWib(sub.expiresAt)}</b>. Perpanjang sekarang agar operasional tidak terganggu (sisa hari akan otomatis ditambahkan!).
               </p>
             </div>
           </div>
@@ -189,11 +334,15 @@ function SubscriptionContent() {
                   <span className="text-[10px] font-bold uppercase text-slate-400 block">Status Layanan</span>
                   {!sub.enabled ? (
                     <Badge className="mt-1 bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold">
-                      Akses Bebas (Token Nonaktif)
+                      Akses Bebas (Nonaktif)
                     </Badge>
-                  ) : sub.isExpired ? (
+                  ) : sub.isLocked ? (
                     <Badge className="mt-1 bg-rose-600 text-white text-xs font-bold">
-                      EXPIRED / TERKUNCI
+                      TERKUNCI
+                    </Badge>
+                  ) : sub.isInGracePeriod ? (
+                    <Badge className="mt-1 bg-amber-500 text-white text-xs font-bold">
+                      MASA TENGGANG
                     </Badge>
                   ) : (
                     <Badge className="mt-1 bg-emerald-600 text-white text-xs font-bold">
@@ -204,8 +353,12 @@ function SubscriptionContent() {
 
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                   <span className="text-[10px] font-bold uppercase text-slate-400 block">Sisa Masa Aktif</span>
-                  <span className={`text-xl font-black font-mono mt-0.5 block ${sub.isExpired ? "text-rose-600" : "text-slate-900"}`}>
-                    {!sub.enabled ? "Unlimited" : `${sub.daysRemaining} Hari`}
+                  <span className={`text-xl font-black font-mono mt-0.5 block ${sub.isLocked ? "text-rose-600" : sub.isInGracePeriod ? "text-amber-600" : "text-slate-900"}`}>
+                    {!sub.enabled
+                      ? "Unlimited"
+                      : sub.isInGracePeriod
+                      ? `${sub.graceHoursRemaining} Jam*`
+                      : `${sub.daysRemaining} Hari`}
                   </span>
                 </div>
 
@@ -216,6 +369,11 @@ function SubscriptionContent() {
                   <span className="text-sm font-bold text-slate-800 mt-1 block">
                     {sub.expiresAt ? formatWib(sub.expiresAt) : !sub.enabled ? "Tidak dibatasi saat ini" : "Belum pernah diaktivasi"}
                   </span>
+                  {sub.isInGracePeriod && sub.graceUntil && (
+                    <span className="text-[10px] text-amber-700 font-semibold block mt-0.5">
+                      *Batas masa tenggang 1 hari: {formatWib(sub.graceUntil)}
+                    </span>
+                  )}
                   {sub.lastTokenMasked && (
                     <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
                       Token terakhir: {sub.lastTokenMasked}
@@ -227,64 +385,17 @@ function SubscriptionContent() {
           </CardContent>
         </Card>
 
-        {/* Input Token & QRIS Grid */}
+        {/* QRIS + Upload Proof Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Redeem Token Form */}
-          <Card className="lg:col-span-6 bg-white border-slate-200">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-indigo-600" />
-                Input Token Akses (Perpanjangan +30 Hari)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Masukkan kode token dari Developer. Masa berlaku dihitung 30 hari sejak diaktifkan (atau ditambahkan ke sisa hari yang masih aktif).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleRedeem} className="space-y-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                    Kode Token Akses
-                  </label>
-                  <Input
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value.toUpperCase())}
-                    placeholder="GBC-XXXX-XXXX-XXXX-XXXX"
-                    className="h-11 font-mono text-sm font-bold tracking-wider uppercase text-center border-indigo-200 focus-visible:ring-indigo-500"
-                    required
-                  />
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={submitting || !tokenInput.trim()}
-                  className="w-full h-11 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shadow-md"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                      Memverifikasi Token...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                      Aktifkan Token Akses
-                    </>
-                  )}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-
           {/* QRIS Payment Card */}
-          <Card className="lg:col-span-6 bg-white border-purple-200">
+          <Card className="lg:col-span-5 bg-white border-purple-200">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-purple-600" />
-                Pembayaran Perpanjangan via QRIS
+                1. Scan QRIS Pembayaran
               </CardTitle>
               <CardDescription className="text-xs">
-                Nominal langganan 30 hari:{" "}
+                Biaya perpanjangan 30 hari:{" "}
                 <strong className="text-purple-800 font-mono">
                   {formatRupiah(sub?.priceRupiah || 0)}
                 </strong>
@@ -309,29 +420,338 @@ function SubscriptionContent() {
               </div>
 
               <p className="text-xs text-slate-600 leading-relaxed">
-                {sub?.paymentNote || "Scan QRIS di atas lalu konfirmasi ke Developer untuk menerima token akses 30 hari."}
+                {sub?.paymentNote || "Scan QRIS di atas lalu unggah bukti transfer di formulir sebelah."}
               </p>
 
               {sub?.whatsappContact && (
                 <a
                   href={toWaHref(
                     sub.whatsappContact,
-                    `Halo Developer, saya ingin konfirmasi pembayaran perpanjangan subscription Gigin's Business Centre (${formatRupiah(
+                    `Halo Developer, saya sudah mengirim bukti transfer perpanjangan Gigin's Business Centre (${formatRupiah(
                       sub.priceRupiah || 0
-                    )}) untuk mendapatkan token akses 30 hari.`
+                    )}). Mohon verifikasi.`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                  className="inline-flex w-full items-center justify-center gap-2 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
                 >
-                  <Phone className="w-4 h-4" />
-                  Kirim Bukti Transfer via WhatsApp
+                  <Phone className="w-3.5 h-3.5" />
+                  Chat WhatsApp Developer
                 </a>
               )}
             </CardContent>
           </Card>
+
+          {/* Upload Proof Form */}
+          <Card className="lg:col-span-7 bg-white border-indigo-200">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-indigo-600" />
+                2. Kirim Foto Bukti Transfer (Otomatis Kompres &lt; 1 MB)
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Setelah bukti transfer disetujui Developer, token akses baru (30 hari) akan <strong>otomatis muncul di halaman ini</strong>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmitProof} className="space-y-4 text-xs">
+                <input
+                  ref={proofFileRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleProofFile(e.target.files?.[0])}
+                  className="hidden"
+                />
+                <input
+                  ref={proofCamRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => handleProofFile(e.target.files?.[0])}
+                  className="hidden"
+                />
+
+                <div className="flex flex-col sm:flex-row gap-4 items-start">
+                  <div className="w-36 h-36 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                    {proofPreview ? (
+                      <img src={proofPreview} alt="Preview bukti transfer" className="w-full h-full object-contain bg-white" />
+                    ) : (
+                      <div className="text-center text-slate-400 p-2">
+                        <Receipt className="w-8 h-8 mx-auto mb-1 text-slate-300" />
+                        <span className="text-[10px]">Belum ada foto</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 w-full space-y-2.5">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => proofFileRef.current?.click()}
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                      >
+                        <Upload className="w-3.5 h-3.5 mr-1.5" />
+                        Pilih Foto Bukti
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => proofCamRef.current?.click()}
+                        className="border-sky-300 text-sky-800 hover:bg-sky-50 text-xs font-bold"
+                      >
+                        <Camera className="w-3.5 h-3.5 mr-1.5" />
+                        Ambil Kamera
+                      </Button>
+                    </div>
+                    {proofMeta && (
+                      <p className="text-[11px] text-emerald-700 font-semibold">
+                        Terkompresi otomatis: {proofMeta.origKb} KB → {proofMeta.compKb} KB
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      <div>
+                        <label className="font-semibold text-slate-700 block mb-1">
+                          Nominal Transfer (Rp)
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="1000"
+                          value={proofAmount}
+                          onChange={(e) => setProofAmount(Number(e.target.value) || 0)}
+                          className="h-9 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-semibold text-slate-700 block mb-1">
+                          Catatan (Opsional)
+                        </label>
+                        <Input
+                          value={proofNotes}
+                          onChange={(e) => setProofNotes(e.target.value)}
+                          placeholder="Mis. Transfer BCA a/n Gigin"
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={uploadingProof || !proofPreview}
+                  className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                >
+                  {uploadingProof ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                      Mengirim Bukti Transfer...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4 mr-1.5" />
+                      Kirim Bukti Transfer ke Developer
+                    </>
+                  )}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </div>
+
+        {/* Manual Token Input Card */}
+        <Card className="bg-white border-slate-200">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-indigo-600" />
+              3. Input Token Akses Manual (+30 Hari)
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Jika Anda menerima kode token secara langsung atau ingin memasukkan kode token hasil persetujuan, tempelkan di sini.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                redeemCode(tokenInput);
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <Input
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value.toUpperCase())}
+                placeholder="GBC-XXXX-XXXX-XXXX-XXXX"
+                className="h-10 font-mono text-sm font-bold tracking-wider uppercase flex-1"
+                required
+              />
+              <Button
+                type="submit"
+                disabled={submitting || !tokenInput.trim()}
+                className="h-10 px-5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shrink-0"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                    Memverifikasi...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                    Aktifkan Token
+                  </>
+                )}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Payment Proof History & Auto-Generated Tokens */}
+        <Card className="bg-white border-slate-200">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-bold text-slate-900">
+              Riwayat Bukti Transfer &amp; Token Otomatis ({proofs.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Token baru akan tampil otomatis di sini segera setelah bukti transfer Anda disetujui Developer.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            {proofs.length === 0 ? (
+              <p className="text-center text-slate-400 py-6 border border-dashed rounded-xl">
+                Belum ada bukti transfer yang dikirim.
+              </p>
+            ) : (
+              proofs.map((p) => (
+                <div
+                  key={p.id}
+                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setZoomUrl(p.imageUrl)}
+                    className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
+                    title="Lihat foto bukti transfer"
+                  >
+                    <img src={p.imageUrl} alt="Bukti transfer" className="w-full h-full object-contain" />
+                    <span className="absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/70 text-white">
+                      <Eye className="w-3 h-3" />
+                    </span>
+                  </button>
+
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold font-mono text-slate-900">
+                          {formatRupiah(p.amountRupiah)}
+                        </span>
+                        <span className="text-slate-400 text-[11px] ml-2">
+                          {formatWib(p.createdAt)}
+                        </span>
+                      </div>
+                      {p.status === "PENDING" ? (
+                        <Badge className="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                          MENUNGGU VERIFIKASI
+                        </Badge>
+                      ) : p.status === "APPROVED" ? (
+                        <Badge className="bg-emerald-600 text-white text-[10px] font-bold">
+                          DISETUJUI (+{p.issuedDuration} HR)
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
+                          DITOLAK
+                        </Badge>
+                      )}
+                    </div>
+
+                    {p.notes && <p className="text-slate-600 text-[11px]">Catatan: {p.notes}</p>}
+                    {p.reviewNotes && (
+                      <p className={`text-[11px] font-medium ${p.status === "REJECTED" ? "text-rose-700" : "text-emerald-800"}`}>
+                        Balasan Developer: {p.reviewNotes}
+                      </p>
+                    )}
+
+                    {/* Auto-issued Token Box */}
+                    {p.status === "APPROVED" && p.issuedTokenCode && (
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 mt-1">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-emerald-800 block">
+                            Token Baru Anda:
+                          </span>
+                          <code className="font-mono font-black text-sm text-emerald-950 tracking-wider">
+                            {p.issuedTokenCode}
+                          </code>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleCopy(p.id, p.issuedTokenCode!)}
+                            className="h-8 text-[11px] border-emerald-300 bg-white text-emerald-800"
+                          >
+                            {copiedId === p.id ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 mr-1" /> Tersalin
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 mr-1" /> Salin
+                              </>
+                            )}
+                          </Button>
+                          {p.issuedTokenStatus === "REDEEMED" ? (
+                            <Badge className="bg-slate-800 text-white text-[10px] py-1">
+                              Sudah Diaktifkan
+                            </Badge>
+                          ) : p.issuedTokenStatus === "REVOKED" ? (
+                            <Badge className="bg-rose-600 text-white text-[10px] py-1">
+                              Dicabut
+                            </Badge>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={submitting}
+                              onClick={() => redeemCode(p.issuedTokenCode!)}
+                              className="h-8 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                              Aktifkan Sekarang
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
       </main>
+
+      {/* Lightbox Zoom */}
+      {zoomUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setZoomUrl(null)}
+        >
+          <div className="relative max-w-2xl max-h-[90vh] bg-white rounded-2xl p-2" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setZoomUrl(null)}
+              className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img src={zoomUrl} alt="Bukti transfer" className="max-w-full max-h-[82vh] object-contain rounded-xl" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

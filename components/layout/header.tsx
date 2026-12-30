@@ -40,6 +40,7 @@ export function Header() {
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showBusinessMenu, setShowBusinessMenu] = useState(false);
+  const [subReminder, setSubReminder] = useState<{ text: string; tone: "amber" | "rose" } | null>(null);
   const [pbfDueAlerts, setPbfDueAlerts] = useState<
     Array<{
       id: string;
@@ -82,6 +83,43 @@ export function Header() {
       window.removeEventListener("pbf_updated", loadAlerts);
     };
   }, [activeBusiness?.slug, isOwner]);
+
+  // Subscription H-3 & 1-day grace period reminder (strictly OWNER only, never shown to staff)
+  React.useEffect(() => {
+    if (user?.role !== "OWNER") {
+      setSubReminder(null);
+      return;
+    }
+    let active = true;
+    fetch("/api/subscription/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.success || !d.subscription) return;
+        const s = d.subscription;
+        if (!s.enabled || !s.shouldShowReminder) {
+          setSubReminder(null);
+        } else if (s.isLocked) {
+          setSubReminder({
+            tone: "rose",
+            text: "Langganan & masa tenggang 1 hari berakhir — akses terkunci.",
+          });
+        } else if (s.isInGracePeriod) {
+          setSubReminder({
+            tone: "amber",
+            text: `Masa tenggang 1 hari aktif (sisa ±${s.graceHoursRemaining} jam). Perpanjang token sekarang.`,
+          });
+        } else {
+          setSubReminder({
+            tone: "amber",
+            text: `Pengingat: Langganan akan berakhir dalam ${s.daysRemaining} hari.`,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.role, pathname]);
 
   // Global Keyboard Shortcut: F2 untuk fokus ke pencarian cepat
   React.useEffect(() => {
@@ -126,6 +164,29 @@ export function Header() {
   };
 
   return (
+    <>
+    {subReminder && (
+      <div
+        className={`px-3 py-1.5 text-[11px] font-semibold flex flex-wrap items-center justify-center gap-2 border-b ${
+          subReminder.tone === "rose"
+            ? "bg-rose-600 text-white border-rose-700"
+            : "bg-amber-100 text-amber-950 border-amber-300"
+        }`}
+      >
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        <span>{subReminder.text}</span>
+        <Link
+          href="/hub/subscription"
+          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            subReminder.tone === "rose"
+              ? "bg-white text-rose-700"
+              : "bg-amber-900 text-white"
+          }`}
+        >
+          Token &amp; Langganan
+        </Link>
+      </div>
+    )}
     <header className="h-16 border-b bg-white sticky top-0 z-30 flex items-center justify-between px-3 sm:px-4 lg:px-6 shadow-xs">
       {/* Left: Strip Tiga (Sidebar Toggle) + Multi-Business Switcher */}
       <div className="flex items-center space-x-2 sm:space-x-3">
@@ -567,5 +628,6 @@ export function Header() {
         </div>
       </div>
     </header>
+    </>
   );
 }

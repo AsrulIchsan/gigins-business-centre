@@ -46,6 +46,12 @@ enum SubscriptionTokenStatus {
   REVOKED
 }
 
+enum PaymentProofStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum StockTransactionType {
   PURCHASE
   SALE
@@ -556,6 +562,28 @@ model SubscriptionToken {
   @@index([status])
   @@index([createdAt])
   @@index([redeemedAt])
+}
+
+model SubscriptionPaymentProof {
+  id              String             @id @default(cuid())
+  submittedById   String
+  submittedByName String
+  amountRupiah    Int                @default(0)
+  proofDataUrl    String             @db.Text
+  proofSizeBytes  Int                @default(0)
+  notes           String?
+  status          PaymentProofStatus @default(PENDING)
+  reviewedAt      DateTime?
+  reviewNotes     String?
+  issuedTokenId   String?
+  issuedTokenCode String?
+  issuedDuration  Int                @default(30)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([submittedById])
 }
 
 model ProductBarcode {

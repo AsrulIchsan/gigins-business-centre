@@ -41,13 +41,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { DevPaymentProofsPanel } from "@/components/dev/payment-proofs-panel";
 
 interface SubscriptionStatus {
   enabled: boolean;
   expiresAt: string | null;
+  graceUntil: string | null;
   isActive: boolean;
+  isInGracePeriod: boolean;
   isExpired: boolean;
+  isLocked: boolean;
+  shouldShowReminder: boolean;
   daysRemaining: number;
+  graceHoursRemaining: number;
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
   totalDaysAdded: number;
@@ -470,12 +476,24 @@ export default function DevConsolePage() {
                   className={`font-black text-sm mt-0.5 block ${
                     !sub?.enabled
                       ? "text-emerald-400"
-                      : sub.isExpired
+                      : sub.isLocked
                       ? "text-rose-400"
+                      : sub.isInGracePeriod
+                      ? "text-amber-400"
+                      : sub.shouldShowReminder
+                      ? "text-amber-300"
                       : "text-emerald-400"
                   }`}
                 >
-                  {!sub?.enabled ? "Akses Bebas" : sub.isExpired ? "TERKUNCI" : "AKTIF"}
+                  {!sub?.enabled
+                    ? "Akses Bebas"
+                    : sub.isLocked
+                    ? "TERKUNCI"
+                    : sub.isInGracePeriod
+                    ? `TENGGANG (${sub.graceHoursRemaining}j)`
+                    : sub.shouldShowReminder
+                    ? `H-${sub.daysRemaining} (REMINDER)`
+                    : "AKTIF"}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
@@ -540,6 +558,12 @@ export default function DevConsolePage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Incoming Owner Payment Proofs (Approve -> Auto-Generate Token / Reject) */}
+        <DevPaymentProofsPanel
+          onTokenIssued={loadData}
+          onToast={showToast}
+        />
 
         {/* One-time Freshly Generated Token Display */}
         {freshTokens.length > 0 && (

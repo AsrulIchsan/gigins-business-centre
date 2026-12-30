@@ -38,10 +38,10 @@ export default async function BusinessLayout({ children, params }: BusinessLayou
     redirect("/api/auth/logout");
   }
 
-  // Subscription token gate (DEVELOPER is always exempt!)
+  // Subscription token gate (DEVELOPER is always exempt; 1-day grace period keeps access open with reminder)
   if (!isDeveloperRole(session.user.platformRole)) {
     const sub = await getSubscriptionAccessStatus();
-    if (sub.isExpired) {
+    if (sub.isLocked) {
       if (session.user.platformRole === "OWNER") {
         redirect("/hub/subscription?expired=1");
       }

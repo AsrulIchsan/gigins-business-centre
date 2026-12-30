@@ -30,12 +30,21 @@ export interface SubscriptionState {
   totalDaysAdded: number;
 }
 
+export const GRACE_PERIOD_HOURS = 24;
+export const GRACE_PERIOD_MS = GRACE_PERIOD_HOURS * 60 * 60 * 1000;
+export const REMINDER_DAYS_BEFORE = 3;
+
 export interface SubscriptionAccessStatus {
   enabled: boolean;
   expiresAt: string | null;
+  graceUntil: string | null;
   isActive: boolean;
+  isInGracePeriod: boolean;
   isExpired: boolean;
+  isLocked: boolean;
+  shouldShowReminder: boolean;
   daysRemaining: number;
+  graceHoursRemaining: number;
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
   totalDaysAdded: number;
@@ -115,20 +124,62 @@ export async function getSubscriptionAccessStatus(
   const { config, state } = await readSubscriptionRaw(bypassCache);
   const nowMs = Date.now();
   const expMs = state.expiresAt ? new Date(state.expiresAt).getTime() : NaN;
-  const hasValidFutureExp = Number.isFinite(expMs) && expMs > nowMs;
+  const hasExpiry = Number.isFinite(expMs);
+  const graceUntilMs = hasExpiry ? expMs + GRACE_PERIOD_MS : NaN;
 
-  const isActive = !config.enabled || hasValidFutureExp;
-  const isExpired = Boolean(config.enabled && !hasValidFutureExp);
-  const daysRemaining = hasValidFutureExp
-    ? Math.max(0, Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24)))
-    : 0;
+  let isActive = true;
+  let isInGracePeriod = false;
+  let isExpired = false;
+  let isLocked = false;
+  let shouldShowReminder = false;
+  let daysRemaining = 0;
+  let graceHoursRemaining = 0;
+
+  if (config.enabled) {
+    if (!hasExpiry) {
+      // Enabled, never activated yet -> locked immediately
+      isActive = false;
+      isInGracePeriod = false;
+      isExpired = true;
+      isLocked = true;
+      shouldShowReminder = true;
+    } else if (nowMs <= expMs) {
+      // Normal active window
+      daysRemaining = Math.max(1, Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24)));
+      isActive = true;
+      isInGracePeriod = false;
+      isExpired = false;
+      isLocked = false;
+      shouldShowReminder = daysRemaining <= REMINDER_DAYS_BEFORE;
+    } else if (nowMs <= graceUntilMs) {
+      // 1-day (24h) grace period after expiration -> access STILL allowed with urgent reminder
+      graceHoursRemaining = Math.max(1, Math.ceil((graceUntilMs - nowMs) / (1000 * 60 * 60)));
+      isActive = false;
+      isInGracePeriod = true;
+      isExpired = true;
+      isLocked = false;
+      shouldShowReminder = true;
+    } else {
+      // Grace period ended -> locked
+      isActive = false;
+      isInGracePeriod = false;
+      isExpired = true;
+      isLocked = true;
+      shouldShowReminder = true;
+    }
+  }
 
   return {
     enabled: Boolean(config.enabled),
     expiresAt: state.expiresAt,
+    graceUntil: hasExpiry ? new Date(graceUntilMs).toISOString() : null,
     isActive,
+    isInGracePeriod,
     isExpired,
+    isLocked,
+    shouldShowReminder,
     daysRemaining,
+    graceHoursRemaining,
     lastActivatedAt: state.lastActivatedAt,
     lastTokenMasked: state.lastTokenMasked,
     totalDaysAdded: Number(state.totalDaysAdded || 0),
@@ -142,15 +193,15 @@ export async function getSubscriptionAccessStatus(
 
 /**
  * Guard helper for operational API routes.
- * Returns a 402 NextResponse when subscription enforcement is ON and expired
- * for any non-DEVELOPER user. DEVELOPER is ALWAYS allowed through.
+ * Returns a 402 NextResponse ONLY after the 1-day grace period ends (isLocked = true).
+ * DEVELOPER is ALWAYS allowed through.
  */
 export async function checkSubscriptionBlock(
   session: AuthSession
 ): Promise<NextResponse | null> {
   if (session.user.platformRole === "DEVELOPER") return null;
   const status = await getSubscriptionAccessStatus();
-  if (!status.isExpired) return null;
+  if (!status.isLocked) return null;
 
   return NextResponse.json(
     {
@@ -158,7 +209,7 @@ export async function checkSubscriptionBlock(
       code: "SUBSCRIPTION_EXPIRED",
       message:
         session.user.platformRole === "OWNER"
-          ? "Masa aktif token akses telah berakhir. Silakan lakukan perpanjangan dan input token di menu Token & Langganan."
+          ? "Masa aktif dan masa tenggang 1 hari telah berakhir. Silakan kirim bukti transfer dan aktifkan token di menu Token & Langganan."
           : "Akses sistem sedang ditangguhkan karena masa aktif langganan berakhir. Silakan hubungi Owner.",
     },
     { status: 402 }

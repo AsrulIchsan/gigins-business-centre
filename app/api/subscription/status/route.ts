@@ -28,7 +28,9 @@ export async function GET(request: NextRequest) {
         subscription: {
           enabled: status.enabled,
           isActive: status.isActive,
+          isInGracePeriod: status.isInGracePeriod,
           isExpired: status.isExpired,
+          isLocked: status.isLocked,
         },
       });
     }

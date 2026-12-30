@@ -10,6 +10,10 @@ export function HubHeader() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [subBadge, setSubBadge] = useState<{ text: string; cls: string } | null>(null);
+  const [reminderBanner, setReminderBanner] = useState<{
+    text: string;
+    tone: "amber" | "rose";
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -20,13 +24,28 @@ export function HubHeader() {
         const s = d.subscription;
         if (!s.enabled) {
           setSubBadge(null);
-        } else if (s.isExpired) {
-          setSubBadge({ text: "Expired", cls: "bg-rose-600 text-white" });
-        } else if (typeof s.daysRemaining === "number") {
-          setSubBadge({
-            text: `${s.daysRemaining}h`,
-            cls: s.daysRemaining <= 7 ? "bg-amber-500 text-white" : "bg-emerald-600 text-white",
+          setReminderBanner(null);
+        } else if (s.isLocked) {
+          setSubBadge({ text: "Terkunci", cls: "bg-rose-600 text-white animate-pulse" });
+          setReminderBanner({
+            tone: "rose",
+            text: "Masa aktif & masa tenggang 1 hari telah berakhir. Kirim bukti transfer dan aktifkan token di Token & Langganan.",
           });
+        } else if (s.isInGracePeriod) {
+          setSubBadge({ text: "Tenggang", cls: "bg-amber-500 text-white animate-pulse" });
+          setReminderBanner({
+            tone: "amber",
+            text: `Masa tenggang 1 hari aktif (sisa ±${s.graceHoursRemaining} jam). Segera perpanjang agar akses bisnis tidak terkunci.`,
+          });
+        } else if (s.shouldShowReminder) {
+          setSubBadge({ text: `${s.daysRemaining}h`, cls: "bg-amber-500 text-white animate-pulse" });
+          setReminderBanner({
+            tone: "amber",
+            text: `Pengingat: Langganan akan berakhir dalam ${s.daysRemaining} hari. Segera lakukan perpanjangan.`,
+          });
+        } else if (typeof s.daysRemaining === "number") {
+          setSubBadge({ text: `${s.daysRemaining}h`, cls: "bg-emerald-600 text-white" });
+          setReminderBanner(null);
         }
       })
       .catch(() => {});
@@ -157,6 +176,27 @@ export function HubHeader() {
           })}
         </div>
       </div>
+      {reminderBanner && pathname !== "/hub/subscription" && (
+        <div
+          className={`px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-center gap-2 border-t ${
+            reminderBanner.tone === "rose"
+              ? "bg-rose-600 text-white border-rose-700"
+              : "bg-amber-100 text-amber-950 border-amber-300"
+          }`}
+        >
+          <span>{reminderBanner.text}</span>
+          <Link
+            href="/hub/subscription"
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold underline ${
+              reminderBanner.tone === "rose"
+                ? "bg-white/20 text-white hover:bg-white/30"
+                : "bg-amber-900 text-white hover:bg-amber-800 no-underline"
+            }`}
+          >
+            Perpanjang Sekarang
+          </Link>
+        </div>
+      )}
     </header>
   );
 }
