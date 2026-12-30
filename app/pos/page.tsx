@@ -74,7 +74,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import AiPharmacistWidget from "@/components/ai-pharmacist/ai-pharmacist-widget";
+import { useAiPharmacistStore } from "@/lib/ai-pharmacist-store";
 
 interface CartItem {
   productId: string;
@@ -768,6 +768,14 @@ export default function PosPage() {
   };
 
   // ─── Add from AI Pharmacist Recommendation ───────────────────────────────
+  const setAiOnAddToCart = useAiPharmacistStore((s) => s.setOnAddToCart);
+  const addToCartFromAIRef = useRef<(aiProduct: {
+    productId: string;
+    name: string;
+    price: number;
+    baseUnit: string;
+  }) => void>(() => {});
+
   const addToCartFromAI = (aiProduct: {
     productId: string;
     name: string;
@@ -804,6 +812,12 @@ export default function PosPage() {
       ]);
     }
   };
+  addToCartFromAIRef.current = addToCartFromAI;
+
+  useEffect(() => {
+    setAiOnAddToCart((product) => addToCartFromAIRef.current(product));
+    return () => setAiOnAddToCart(null);
+  }, [setAiOnAddToCart]);
 
   const updateQty = (index: number, newQty: number) => {
     if (newQty <= 0) {
@@ -2460,12 +2474,6 @@ export default function PosPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* ── Asisten Apoteker Pintar (Gemini AI) — Floating Widget ── */}
-      <AiPharmacistWidget
-        onAddToCart={addToCartFromAI}
-        page="pos"
-      />
     </div>
   );
 }

@@ -2,16 +2,19 @@
 
 /**
  * components/ai-pharmacist/ai-pharmacist-widget.tsx
- * Floating Popup Window Chat — Asisten Apoteker Pintar (Google Gemini AI)
+ * Popup Window Chat — Asisten Apoteker Pintar (Google Gemini AI)
+ * Dibuka dari tombol menu "Tanya Asisten Obat" di header samping ikon notifikasi
+ * (tanpa floating bubble di layar).
  *
  * Fitur:
- * - Tampilan popup window mengambang (non-intrusive, tidak menutup layar POS)
+ * - Tampilan popup window non-intrusive (tidak menutup seluruh layar POS)
  * - Bebas dari backdrop gelap, kasir tetap leluasa scan barcode & transaksi
+ * - Header popup tetap bisa digeser jika perlu memindahkan posisi saat chat terbuka
  * - Chat percakapan kasual interaktif dengan riwayat obrolan (multi-turn)
  * - Quick suggestion chips (Demam, Batuk, Maag, Alergi, Nyeri)
  * - Kartu obat elegan dengan sisa stok, harga, badge golongan, dan aturan pakai jelas
  * - Tombol "Masukkan ke Keranjang POS" langsung menambahkan item ke transaksi aktif
- * - Tombol minimize / maximize / close / bersihkan riwayat
+ * - Tombol bersihkan riwayat & tutup popup
  */
 
 import React, { useState, useRef, useEffect } from "react";
@@ -27,17 +30,17 @@ import {
   ShieldAlert,
   Pill,
   RotateCcw,
-  Minus,
-  Maximize2,
   Sparkles,
-  Info,
   KeyRound,
-  User,
   Clock,
   GripVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBusinessStore } from "@/lib/business-store";
+import {
+  useAiPharmacistStore,
+  type AiCartProductPayload,
+} from "@/lib/ai-pharmacist-store";
 import {
   DRUG_CLASS_CONFIG,
   type AiPharmacistResponse,
@@ -47,17 +50,9 @@ import {
 } from "@/lib/ai-pharmacist";
 import { formatRupiah } from "@/lib/utils";
 
-// ─── Props ────────────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-interface AiPharmacistWidgetProps {
-  onAddToCart?: (product: {
-    productId: string;
-    name: string;
-    price: number;
-    baseUnit: string;
-  }) => void;
-  page?: "pos" | "dashboard";
-}
+type OnAddToCartFn = ((product: AiCartProductPayload) => void) | null;
 
 // ─── Quick Suggestions ────────────────────────────────────────────────────────
 
@@ -90,7 +85,7 @@ function RecommendedProductCard({
   onAddToCart,
 }: {
   product: AiRecommendedProduct;
-  onAddToCart?: AiPharmacistWidgetProps["onAddToCart"];
+  onAddToCart?: OnAddToCartFn;
 }) {
   const [added, setAdded] = useState(false);
 
@@ -200,13 +195,9 @@ function formatTime(isoString: string): string {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function AiPharmacistWidget({
-  onAddToCart,
-  page = "pos",
-}: AiPharmacistWidgetProps) {
+export default function AiPharmacistWidget() {
   const { activeBusiness } = useBusinessStore();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
+  const { isOpen, close, onAddToCart } = useAiPharmacistStore();
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -223,17 +214,16 @@ export default function AiPharmacistWidget({
     originY: number;
     moved: boolean;
   } | null>(null);
-  const justDraggedRef = useRef(false);
 
-  const storageKey = `gbc_ai_bubble_pos_${page}`;
+  const storageKey = "gbc_ai_panel_pos";
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const clampPosition = (x: number, y: number, el?: HTMLElement | null) => {
     if (typeof window === "undefined") return { x, y };
     const margin = 8;
-    const width = el?.offsetWidth || 190;
-    const height = el?.offsetHeight || 48;
+    const width = el?.offsetWidth || 420;
+    const height = el?.offsetHeight || 560;
     const maxX = Math.max(margin, window.innerWidth - width - margin);
     const maxY = Math.max(margin, window.innerHeight - height - margin);
     return {
@@ -242,7 +232,7 @@ export default function AiPharmacistWidget({
     };
   };
 
-  // Load saved bubble position from localStorage after mount
+  // Load saved open-panel position from localStorage after mount
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -256,9 +246,9 @@ export default function AiPharmacistWidget({
     } catch {}
   }, [storageKey]);
 
-  // Keep bubble/window inside viewport on resize, orientation change, or open/minimize switch
+  // Keep panel inside viewport on resize, orientation change, or open toggle
   useEffect(() => {
-    if (!position) return;
+    if (!position || !isOpen) return;
     const handleResize = () => {
       setPosition((prev) => (prev ? clampPosition(prev.x, prev.y, floatingRef.current) : prev));
     };
@@ -269,10 +259,10 @@ export default function AiPharmacistWidget({
       window.removeEventListener("resize", handleResize);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, isMinimized]);
+  }, [isOpen]);
 
   const handleDragPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    // Ignore drags starting on action buttons inside header/minimized bar
+    // Ignore drags starting on action buttons inside header
     const target = e.target as HTMLElement | null;
     if (target?.closest("[data-no-drag='true']")) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -288,7 +278,6 @@ export default function AiPharmacistWidget({
       originY: rect.top,
       moved: false,
     };
-    justDraggedRef.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
   };
@@ -317,7 +306,6 @@ export default function AiPharmacistWidget({
     setIsDragging(false);
 
     if (state.moved) {
-      justDraggedRef.current = true;
       const dx = e.clientX - state.startX;
       const dy = e.clientY - state.startY;
       const finalPos = clampPosition(state.originX + dx, state.originY + dy, floatingRef.current);
@@ -325,17 +313,10 @@ export default function AiPharmacistWidget({
       try {
         window.localStorage.setItem(storageKey, JSON.stringify(finalPos));
       } catch {}
-      setTimeout(() => {
-        justDraggedRef.current = false;
-      }, 150);
     }
   };
 
-  const positionClass = position
-    ? ""
-    : page === "pos"
-    ? "bottom-4 right-4"
-    : "bottom-6 right-6";
+  const positionClass = position ? "" : "top-[4.25rem] right-3 sm:right-4";
 
   const positionStyle: React.CSSProperties = position
     ? { left: `${position.x}px`, top: `${position.y}px` }
@@ -359,7 +340,7 @@ export default function AiPharmacistWidget({
         },
       ]);
     }
-  }, []);
+  }, [messages.length]);
 
   // Auto-scroll ke pesan terbaru
   const scrollToBottom = () => {
@@ -367,19 +348,19 @@ export default function AiPharmacistWidget({
   };
 
   useEffect(() => {
-    if (isOpen && !isMinimized) {
+    if (isOpen) {
       scrollToBottom();
     }
-  }, [messages, isOpen, isMinimized, isLoading]);
+  }, [messages, isOpen, isLoading]);
 
   // Focus textarea saat popup dibuka
   useEffect(() => {
-    if (isOpen && !isMinimized) {
+    if (isOpen) {
       setTimeout(() => textareaRef.current?.focus(), 150);
     }
-  }, [isOpen, isMinimized]);
+  }, [isOpen]);
 
-  if (!isPharmacy) return null;
+  if (!isPharmacy || !isOpen) return null;
 
   // Handler kirim pesan
   const handleSendMessage = async (customQuery?: string) => {
@@ -486,98 +467,13 @@ export default function AiPharmacistWidget({
   };
 
   return (
-    <>
-      {/* ── 1. FLOATING LAUNCHER BUTTON (Hanya jika popup tertutup, bisa digeser bebas) ── */}
-      {!isOpen && (
-        <div
-          ref={floatingRef}
-          style={positionStyle}
-          onPointerDown={handleDragPointerDown}
-          onPointerMove={handleDragPointerMove}
-          onPointerUp={handleDragPointerUp}
-          onPointerCancel={handleDragPointerUp}
-          onClick={() => {
-            if (justDraggedRef.current) return;
-            setIsOpen(true);
-            setIsMinimized(false);
-          }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setIsOpen(true);
-              setIsMinimized(false);
-            }
-          }}
-          className={`fixed z-40 flex items-center gap-2 px-3 py-2.5 rounded-full shadow-xl text-white font-bold text-xs sm:text-sm select-none touch-none ${
-            isDragging ? "cursor-grabbing scale-105 opacity-95" : "cursor-grab hover:scale-105 transition-transform duration-150"
-          } ${positionClass} bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-600 border border-white/20`}
-          title="Klik untuk buka chat • Seret untuk memindahkan posisi"
-        >
-          <GripVertical size={14} className="text-emerald-200/80 -mr-1 shrink-0" />
-          <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-            <Bot size={15} className="text-white" />
-          </div>
-          <span className="tracking-wide whitespace-nowrap">Tanya Asisten Obat</span>
-          {/* Online green indicator */}
-          <span className="w-2.5 h-2.5 bg-emerald-300 rounded-full border border-white animate-pulse shrink-0" />
-        </div>
-      )}
-
-      {/* ── 2. MINIMIZED FLOATING BAR (Jika jendela diminimalkan, bisa digeser bebas) ── */}
-      {isOpen && isMinimized && (
-        <div
-          ref={floatingRef}
-          style={positionStyle}
-          onPointerDown={handleDragPointerDown}
-          onPointerMove={handleDragPointerMove}
-          onPointerUp={handleDragPointerUp}
-          onPointerCancel={handleDragPointerUp}
-          onClick={() => {
-            if (justDraggedRef.current) return;
-            setIsMinimized(false);
-          }}
-          className={`fixed z-40 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl shadow-xl text-white font-bold text-xs select-none touch-none ${
-            isDragging ? "cursor-grabbing opacity-95" : "cursor-grab"
-          } ${positionClass} bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 border border-emerald-500/50 w-72 max-w-[calc(100vw-16px)]`}
-          title="Klik untuk membuka obrolan • Seret untuk memindahkan"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <GripVertical size={14} className="text-emerald-300/70 shrink-0" />
-            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-              <Bot size={14} />
-            </div>
-            <div className="min-w-0">
-              <p className="leading-tight text-white font-bold truncate">Asisten Apoteker AI</p>
-              <p className="text-[10px] text-emerald-200 font-normal truncate">Klik buka • Seret pindah</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1 shrink-0" data-no-drag="true">
-            <Maximize2 size={14} className="text-emerald-200 hover:text-white cursor-pointer" />
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsOpen(false);
-              }}
-              className="p-1 hover:bg-white/20 rounded-md"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── 3. FLOATING POPUP CHAT WINDOW (Non-modal, header bisa digeser bebas) ── */}
-      {isOpen && !isMinimized && (
-        <div
-          ref={floatingRef}
-          className={`fixed z-40 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden ${
-            isDragging ? "transition-none" : "animate-in fade-in slide-in-from-bottom-4"
-          } ${positionClass} w-[420px] max-w-[calc(100vw-16px)] h-[580px] max-h-[calc(100vh-24px)]`}
-          style={{ ...positionStyle, boxShadow: "0 20px 40px -12px rgba(0, 0, 0, 0.25)" }}
-        >
+    <div
+      ref={floatingRef}
+      className={`fixed z-40 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden ${
+        isDragging ? "transition-none" : "animate-in fade-in slide-in-from-top-2"
+      } ${positionClass} w-[420px] max-w-[calc(100vw-16px)] h-[580px] max-h-[calc(100vh-5.25rem)]`}
+      style={{ ...positionStyle, boxShadow: "0 20px 40px -12px rgba(0, 0, 0, 0.25)" }}
+    >
           {/* Header Popup Bar (drag handle) */}
           <div
             onPointerDown={handleDragPointerDown}
@@ -622,15 +518,7 @@ export default function AiPharmacistWidget({
               </button>
               <button
                 type="button"
-                onClick={() => setIsMinimized(true)}
-                className="w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center text-emerald-100 hover:text-white transition-colors"
-                title="Perkecil ke pojok bawah"
-              >
-                <Minus size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={close}
                 className="w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center text-emerald-100 hover:text-white transition-colors"
                 title="Tutup jendela chat"
               >
@@ -839,7 +727,5 @@ export default function AiPharmacistWidget({
             </div>
           </div>
         </div>
-      )}
-    </>
   );
 }

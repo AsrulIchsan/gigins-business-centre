@@ -19,6 +19,7 @@ import {
   ArrowRightLeft,
   Store,
   LogOut,
+  Bot,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { useBusinessStore, BusinessType } from "@/lib/business-store";
 import { useAuth } from "@/lib/use-auth";
 import { useSidebarStore } from "@/lib/sidebar-store";
+import { useAiPharmacistStore } from "@/lib/ai-pharmacist-store";
 
 export function Header() {
   const router = useRouter();
@@ -34,6 +36,7 @@ export function Header() {
   const { user, logout } = useAuth();
   const isOwner = user?.role === "OWNER";
   const { isOpen: isSidebarOpen, toggle: toggleSidebar } = useSidebarStore();
+  const { isOpen: isAiOpen, toggle: toggleAiChat, close: closeAiChat } = useAiPharmacistStore();
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showBusinessMenu, setShowBusinessMenu] = useState(false);
@@ -100,8 +103,17 @@ export function Header() {
     return name.slice(0, 2).toUpperCase();
   };
 
-  const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPharmacy =
+    activeBusiness.type === "PHARMACY" ||
+    activeBusiness.slug.includes("apotik") ||
+    activeBusiness.slug.includes("apotek");
   const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
+
+  React.useEffect(() => {
+    if (!isPharmacy && isAiOpen) {
+      closeAiChat();
+    }
+  }, [isPharmacy, isAiOpen, closeAiChat]);
 
   const handleSwitch = (slug: string) => {
     switchBusiness(slug);
@@ -325,7 +337,7 @@ export function Header() {
       </div>
 
       {/* Right Action Section */}
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center space-x-2 sm:space-x-3">
         {/* Kasir Register Status (Continuous - Transaksi Berjalan Terus) */}
         <Link
           href={
@@ -354,6 +366,35 @@ export function Header() {
             </span>
           </div>
         </Link>
+
+        {/* Tanya Asisten Obat (AI) — Menu Header (Pharmacy Only, menggantikan floating bubble) */}
+        {isPharmacy && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowNotifications(false);
+              setShowRoleMenu(false);
+              setShowBusinessMenu(false);
+              toggleAiChat();
+            }}
+            aria-label="Tanya Asisten Obat"
+            aria-pressed={isAiOpen}
+            className={`relative flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all shrink-0 ${
+              isAiOpen
+                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+            }`}
+            title="Tanya Asisten Obat (AI)"
+          >
+            <Bot className="h-4 w-4 shrink-0" />
+            <span className="hidden md:inline whitespace-nowrap">Tanya Asisten Obat</span>
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                isAiOpen ? "bg-white" : "bg-emerald-500 animate-pulse"
+              }`}
+            />
+          </button>
+        )}
 
         {/* Notifications Dropdown (Real PBF H-7 Due-Date Warnings — OWNER ONLY) */}
         <div className="relative">
