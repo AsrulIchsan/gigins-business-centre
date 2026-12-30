@@ -54,6 +54,7 @@ import {
 } from "@/lib/mock-data";
 import { formatRupiah, calculateSellPrice } from "@/lib/utils";
 import { printThermalReceipt, ThermalPaperWidth } from "@/lib/thermal-printer";
+import { setPosBusyState } from "@/lib/version-sync";
 import {
   playNewOrderChime,
   isAudioNotificationEnabled,
@@ -617,6 +618,15 @@ export default function PosPage() {
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [completedSale, setCompletedSale] = useState<any>(null);
   const [thermalPaperWidth, setThermalPaperWidth] = useState<ThermalPaperWidth>("58mm");
+
+  // Tell VersionWatcher to wait if cashier is actively handling a transaction
+  useEffect(() => {
+    setPosBusyState(cart.length > 0 || isProcessing || isReceiptOpen || Boolean(editingSale));
+  }, [cart.length, isProcessing, isReceiptOpen, editingSale]);
+
+  useEffect(() => {
+    return () => setPosBusyState(false);
+  }, []);
 
   const handlePrintReceipt = (width: ThermalPaperWidth = thermalPaperWidth) => {
     if (!completedSale) return;

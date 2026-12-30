@@ -7,6 +7,7 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { BottomNav } from "./bottom-nav";
 import { IdleAutoRefresh } from "./idle-auto-refresh";
+import { VersionWatcher } from "./version-watcher";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -50,6 +51,8 @@ export function AppLayout({ children }: AppLayoutProps) {
       </div>
       {/* Auto-refresh otomatis jika sesi standby/idle selama 30 menit */}
       <IdleAutoRefresh timeoutMinutes={30} />
+      {/* Deteksi deploy baru otomatis (tunggu transaksi POS selesai bila keranjang terisi) */}
+      <VersionWatcher />
     </div>
   );
 }

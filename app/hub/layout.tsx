@@ -7,6 +7,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { IdleAutoRefresh } from "@/components/layout/idle-auto-refresh";
+import { VersionWatcher } from "@/components/layout/version-watcher";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
   return (
     <>
       <IdleAutoRefresh timeoutMinutes={30} />
+      <VersionWatcher />
       {children}
     </>
   );
