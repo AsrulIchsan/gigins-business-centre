@@ -34,6 +34,7 @@ import {
   KeyRound,
   User,
   Clock,
+  GripVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBusinessStore } from "@/lib/business-store";
@@ -213,6 +214,132 @@ export default function AiPharmacistWidget({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const floatingRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const justDraggedRef = useRef(false);
+
+  const storageKey = `gbc_ai_bubble_pos_${page}`;
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const clampPosition = (x: number, y: number, el?: HTMLElement | null) => {
+    if (typeof window === "undefined") return { x, y };
+    const margin = 8;
+    const width = el?.offsetWidth || 190;
+    const height = el?.offsetHeight || 48;
+    const maxX = Math.max(margin, window.innerWidth - width - margin);
+    const maxY = Math.max(margin, window.innerHeight - height - margin);
+    return {
+      x: Math.min(Math.max(margin, x), maxX),
+      y: Math.min(Math.max(margin, y), maxY),
+    };
+  };
+
+  // Load saved bubble position from localStorage after mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.x === "number" && typeof parsed?.y === "number") {
+          setPosition(clampPosition(parsed.x, parsed.y, floatingRef.current));
+        }
+      }
+    } catch {}
+  }, [storageKey]);
+
+  // Keep bubble/window inside viewport on resize, orientation change, or open/minimize switch
+  useEffect(() => {
+    if (!position) return;
+    const handleResize = () => {
+      setPosition((prev) => (prev ? clampPosition(prev.x, prev.y, floatingRef.current) : prev));
+    };
+    const raf = window.requestAnimationFrame(handleResize);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", handleResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isMinimized]);
+
+  const handleDragPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    // Ignore drags starting on action buttons inside header/minimized bar
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-no-drag='true']")) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+
+    const el = floatingRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    justDraggedRef.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+  };
+
+  const handleDragPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.moved && Math.hypot(dx, dy) > 6) {
+      state.moved = true;
+    }
+    if (state.moved) {
+      const next = clampPosition(state.originX + dx, state.originY + dy, floatingRef.current);
+      setPosition(next);
+    }
+  };
+
+  const handleDragPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragStateRef.current = null;
+    setIsDragging(false);
+
+    if (state.moved) {
+      justDraggedRef.current = true;
+      const dx = e.clientX - state.startX;
+      const dy = e.clientY - state.startY;
+      const finalPos = clampPosition(state.originX + dx, state.originY + dy, floatingRef.current);
+      setPosition(finalPos);
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(finalPos));
+      } catch {}
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 150);
+    }
+  };
+
+  const positionClass = position
+    ? ""
+    : page === "pos"
+    ? "bottom-4 right-4"
+    : "bottom-6 right-6";
+
+  const positionStyle: React.CSSProperties = position
+    ? { left: `${position.x}px`, top: `${position.y}px` }
+    : {};
 
   const businessSlug = activeBusiness?.slug || "apotik-tamansari";
   const isPharmacy =
@@ -360,48 +487,76 @@ export default function AiPharmacistWidget({
 
   return (
     <>
-      {/* ── 1. FLOATING LAUNCHER BUTTON (Hanya jika popup tertutup) ── */}
+      {/* ── 1. FLOATING LAUNCHER BUTTON (Hanya jika popup tertutup, bisa digeser bebas) ── */}
       {!isOpen && (
-        <button
-          type="button"
+        <div
+          ref={floatingRef}
+          style={positionStyle}
+          onPointerDown={handleDragPointerDown}
+          onPointerMove={handleDragPointerMove}
+          onPointerUp={handleDragPointerUp}
+          onPointerCancel={handleDragPointerUp}
           onClick={() => {
+            if (justDraggedRef.current) return;
             setIsOpen(true);
             setIsMinimized(false);
           }}
-          className={`fixed z-40 flex items-center gap-2 px-3.5 py-2.5 rounded-full shadow-xl text-white font-bold text-xs sm:text-sm transition-all duration-200 hover:scale-105 active:scale-95 ${
-            page === "pos" ? "bottom-4 right-4" : "bottom-6 right-6"
-          } bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-600 border border-white/20`}
-          title="Buka Chat Asisten Apoteker AI"
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setIsOpen(true);
+              setIsMinimized(false);
+            }
+          }}
+          className={`fixed z-40 flex items-center gap-2 px-3 py-2.5 rounded-full shadow-xl text-white font-bold text-xs sm:text-sm select-none touch-none ${
+            isDragging ? "cursor-grabbing scale-105 opacity-95" : "cursor-grab hover:scale-105 transition-transform duration-150"
+          } ${positionClass} bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-600 border border-white/20`}
+          title="Klik untuk buka chat • Seret untuk memindahkan posisi"
         >
+          <GripVertical size={14} className="text-emerald-200/80 -mr-1 shrink-0" />
           <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
             <Bot size={15} className="text-white" />
           </div>
-          <span className="tracking-wide">Tanya Asisten Obat</span>
+          <span className="tracking-wide whitespace-nowrap">Tanya Asisten Obat</span>
           {/* Online green indicator */}
-          <span className="w-2.5 h-2.5 bg-emerald-300 rounded-full border border-white animate-pulse" />
-        </button>
+          <span className="w-2.5 h-2.5 bg-emerald-300 rounded-full border border-white animate-pulse shrink-0" />
+        </div>
       )}
 
-      {/* ── 2. MINIMIZED FLOATING BAR (Jika jendela diminimalkan) ── */}
+      {/* ── 2. MINIMIZED FLOATING BAR (Jika jendela diminimalkan, bisa digeser bebas) ── */}
       {isOpen && isMinimized && (
         <div
-          onClick={() => setIsMinimized(false)}
-          className={`fixed z-40 flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl shadow-xl text-white font-bold text-xs cursor-pointer transition-all hover:scale-102 ${
-            page === "pos" ? "bottom-4 right-4" : "bottom-6 right-6"
-          } bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 border border-emerald-500/50 w-72`}
+          ref={floatingRef}
+          style={positionStyle}
+          onPointerDown={handleDragPointerDown}
+          onPointerMove={handleDragPointerMove}
+          onPointerUp={handleDragPointerUp}
+          onPointerCancel={handleDragPointerUp}
+          onClick={() => {
+            if (justDraggedRef.current) return;
+            setIsMinimized(false);
+          }}
+          className={`fixed z-40 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl shadow-xl text-white font-bold text-xs select-none touch-none ${
+            isDragging ? "cursor-grabbing opacity-95" : "cursor-grab"
+          } ${positionClass} bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 border border-emerald-500/50 w-72 max-w-[calc(100vw-16px)]`}
+          title="Klik untuk membuka obrolan • Seret untuk memindahkan"
         >
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
+          <div className="flex items-center gap-2 min-w-0">
+            <GripVertical size={14} className="text-emerald-300/70 shrink-0" />
+            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
               <Bot size={14} />
             </div>
-            <div>
-              <p className="leading-tight text-white font-bold">Asisten Apoteker AI</p>
-              <p className="text-[10px] text-emerald-200 font-normal">Klik untuk membuka obrolan</p>
+            <div className="min-w-0">
+              <p className="leading-tight text-white font-bold truncate">Asisten Apoteker AI</p>
+              <p className="text-[10px] text-emerald-200 font-normal truncate">Klik buka • Seret pindah</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            <Maximize2 size={14} className="text-emerald-200 hover:text-white" />
+          <div className="flex items-center gap-1 shrink-0" data-no-drag="true">
+            <Maximize2 size={14} className="text-emerald-200 hover:text-white cursor-pointer" />
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsOpen(false);
@@ -414,17 +569,28 @@ export default function AiPharmacistWidget({
         </div>
       )}
 
-      {/* ── 3. FLOATING POPUP CHAT WINDOW (Non-modal, tidak mengganggu POS) ── */}
+      {/* ── 3. FLOATING POPUP CHAT WINDOW (Non-modal, header bisa digeser bebas) ── */}
       {isOpen && !isMinimized && (
         <div
-          className={`fixed z-40 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden transition-all duration-200 animate-in fade-in slide-in-from-bottom-4 ${
-            page === "pos" ? "bottom-4 right-4" : "bottom-6 right-6"
-          } w-[420px] max-w-[calc(100vw-24px)] h-[580px] max-h-[calc(100vh-80px)]`}
-          style={{ boxShadow: "0 20px 40px -12px rgba(0, 0, 0, 0.25)" }}
+          ref={floatingRef}
+          className={`fixed z-40 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden ${
+            isDragging ? "transition-none" : "animate-in fade-in slide-in-from-bottom-4"
+          } ${positionClass} w-[420px] max-w-[calc(100vw-16px)] h-[580px] max-h-[calc(100vh-24px)]`}
+          style={{ ...positionStyle, boxShadow: "0 20px 40px -12px rgba(0, 0, 0, 0.25)" }}
         >
-          {/* Header Popup Bar */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Header Popup Bar (drag handle) */}
+          <div
+            onPointerDown={handleDragPointerDown}
+            onPointerMove={handleDragPointerMove}
+            onPointerUp={handleDragPointerUp}
+            onPointerCancel={handleDragPointerUp}
+            className={`flex items-center justify-between px-3 py-2.5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white shrink-0 select-none touch-none ${
+              isDragging ? "cursor-grabbing" : "cursor-grab"
+            }`}
+            title="Seret header ini untuk memindahkan jendela chat"
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <GripVertical size={14} className="text-emerald-200/70 shrink-0" />
               <div className="relative w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 border border-white/20">
                 <Bot size={17} className="text-emerald-100" />
                 <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-emerald-800" />
@@ -445,7 +611,7 @@ export default function AiPharmacistWidget({
             </div>
 
             {/* Window Controls */}
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0" data-no-drag="true">
               <button
                 type="button"
                 onClick={handleResetChat}
