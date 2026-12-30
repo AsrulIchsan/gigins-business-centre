@@ -78,8 +78,22 @@ export default function LaporanAkuntansiPage() {
   // Data State
   const [sales, setSales] = useState<PosSaleRecord[]>([]);
   const [expenses, setExpenses] = useState<OperatingExpenseRecord[]>([]);
+  const [balanceSheet, setBalanceSheet] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Opening Balance Modal State (Neraca Keuangan)
+  const [isOpeningModalOpen, setIsOpeningModalOpen] = useState(false);
+  const [obAsOfDate, setObAsOfDate] = useState(() => toLocalDateString(new Date()));
+  const [obCash, setObCash] = useState<string>("0");
+  const [obBank, setObBank] = useState<string>("0");
+  const [obReceivables, setObReceivables] = useState<string>("0");
+  const [obConsignment, setObConsignment] = useState<string>("0");
+  const [obOtherPayables, setObOtherPayables] = useState<string>("0");
+  const [obPaidInCapital, setObPaidInCapital] = useState<string>("0");
+  const [obRetainedEarnings, setObRetainedEarnings] = useState<string>("0");
+  const [obNotes, setObNotes] = useState<string>("");
+  const [isSavingOpening, setIsSavingOpening] = useState(false);
 
   // Operating Expense Form Modal State (DAILY & MONTHLY)
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
@@ -132,14 +146,33 @@ export default function LaporanAkuntansiPage() {
     }
   };
 
-  // Fetch sales & expenses from API
+  // Fetch balance sheet from API (real ProductBatch + Purchase + Sale + Expense + Opening Balance)
+  const fetchBalanceSheetData = async () => {
+    try {
+      const res = await fetch(
+        `/api/balance-sheet?businessSlug=${encodeURIComponent(activeBusiness?.slug || "apotik-tamansari")}&_t=${Date.now()}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success) {
+          setBalanceSheet(json);
+        }
+      }
+    } catch (err) {
+      console.warn("Gagal mengambil data Neraca Keuangan:", err);
+    }
+  };
+
+  // Fetch sales, expenses & balance sheet from API
   const fetchSalesData = async () => {
     setIsLoading(true);
     try {
       const slug = encodeURIComponent(activeBusiness?.slug || "apotik-tamansari");
-      const [salesRes, expRes] = await Promise.all([
+      const [salesRes, expRes, bsRes] = await Promise.all([
         fetch(`/api/pos/sales?businessSlug=${slug}&_t=${Date.now()}`, { cache: "no-store" }),
         fetch(`/api/expenses?businessSlug=${slug}&_t=${Date.now()}`, { cache: "no-store" }),
+        fetch(`/api/balance-sheet?businessSlug=${slug}&_t=${Date.now()}`, { cache: "no-store" }),
       ]);
       if (salesRes.ok) {
         const json = await salesRes.json();
@@ -153,10 +186,78 @@ export default function LaporanAkuntansiPage() {
           setExpenses(expJson.expenses);
         }
       }
+      if (bsRes.ok) {
+        const bsJson = await bsRes.json();
+        if (bsJson?.success) {
+          setBalanceSheet(bsJson);
+        }
+      }
     } catch (err) {
       console.warn("Gagal mengambil data laporan:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openOpeningBalanceModal = () => {
+    const ob = balanceSheet?.opening;
+    setObAsOfDate(ob?.asOfDate || toLocalDateString(new Date()));
+    setObCash(String(ob?.openingCash ?? 0));
+    setObBank(String(ob?.openingBank ?? 0));
+    setObReceivables(String(ob?.openingReceivables ?? 0));
+    setObConsignment(String(ob?.openingConsignmentLiability ?? 0));
+    setObOtherPayables(String(ob?.openingOtherPayables ?? 0));
+    setObPaidInCapital(String(ob?.paidInCapital ?? 0));
+    setObRetainedEarnings(String(ob?.retainedEarnings ?? 0));
+    setObNotes(ob?.notes || "");
+    setIsOpeningModalOpen(true);
+  };
+
+  const computeModalAutoBalance = () => {
+    const cash = Number(obCash) || 0;
+    const bank = Number(obBank) || 0;
+    const rec = Number(obReceivables) || 0;
+    const cons = Number(obConsignment) || 0;
+    const otherPay = Number(obOtherPayables) || 0;
+    const ret = Number(obRetainedEarnings) || 0;
+    const inv = Number(balanceSheet?.assets?.inventoryValue || 0);
+    const totalCOGS = Number(balanceSheet?.meta?.totalCOGS || 0);
+    const pbfPaidOut = Number(balanceSheet?.meta?.pbfPaidOut || 0);
+    const pbfPayables = Number(balanceSheet?.liabilities?.pbfPayables || 0);
+    return Math.max(0, Math.round(cash + bank + rec + inv + totalCOGS - pbfPaidOut - pbfPayables - cons - otherPay - ret));
+  };
+
+  const handleSaveOpeningBalances = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingOpening(true);
+    try {
+      const res = await fetch("/api/balance-sheet", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
+          asOfDate: obAsOfDate,
+          openingCash: Number(obCash) || 0,
+          openingBank: Number(obBank) || 0,
+          openingReceivables: Number(obReceivables) || 0,
+          openingConsignmentLiability: Number(obConsignment) || 0,
+          openingOtherPayables: Number(obOtherPayables) || 0,
+          paidInCapital: Number(obPaidInCapital) || 0,
+          retainedEarnings: Number(obRetainedEarnings) || 0,
+          notes: obNotes.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan saldo awal neraca.");
+        return;
+      }
+      setIsOpeningModalOpen(false);
+      await fetchBalanceSheetData();
+    } catch {
+      alert("Terjadi kesalahan saat menyimpan saldo awal neraca.");
+    } finally {
+      setIsSavingOpening(false);
     }
   };
 
@@ -228,7 +329,7 @@ export default function LaporanAkuntansiPage() {
         return;
       }
       setIsExpenseModalOpen(false);
-      await fetchExpensesData();
+      await Promise.all([fetchExpensesData(), fetchBalanceSheetData()]);
     } catch {
       alert("Terjadi kesalahan saat menyimpan beban operasional.");
     } finally {
@@ -247,7 +348,7 @@ export default function LaporanAkuntansiPage() {
         alert(json?.message || "Gagal menghapus beban operasional.");
         return;
       }
-      await fetchExpensesData();
+      await Promise.all([fetchExpensesData(), fetchBalanceSheetData()]);
     } catch {
       alert("Terjadi kesalahan saat menghapus beban operasional.");
     }
@@ -1304,108 +1405,249 @@ export default function LaporanAkuntansiPage() {
         </Card>
       )}
 
-      {/* TAB CONTENT 3: NERACA KEUANGAN (BALANCE SHEET) - OWNER ONLY */}
+      {/* TAB CONTENT 3: NERACA KEUANGAN (BALANCE SHEET) - OWNER ONLY, DATA RIIL NEON */}
       {activeTab === "BALANCE_SHEET" && isOwner && (
         <Card className="border-slate-200 bg-white shadow-xs rounded-t-none">
-          <CardHeader className="py-3 px-4 bg-slate-50 border-b">
-            <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <Scale className="h-4 w-4 text-emerald-600" />
-              Laporan Posisi Keuangan (Neraca) &bull; Standar SAK EMKM
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Posisi Aset, Kewajiban ke PBF, dan Ekuitas per tanggal {new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
-            </CardDescription>
+          <CardHeader className="py-3 px-4 bg-slate-50 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+            <div>
+              <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <Scale className="h-4 w-4 text-emerald-600" />
+                Laporan Posisi Keuangan (Neraca) &bull; Data Riil SAK EMKM
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Posisi kumulatif riil per{" "}
+                {new Date().toLocaleDateString("id-ID", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}{" "}
+                dari <strong>ProductBatch</strong>, <strong>Purchase (PBF)</strong>, <strong>Sale</strong>, <strong>OperatingExpense</strong> &amp; saldo awal.
+                {balanceSheet?.opening?.isConfigured && (
+                  <> &bull; Cut-off saldo awal: <span className="font-mono">{balanceSheet.opening.asOfDate}</span></>
+                )}
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={openOpeningBalanceModal}
+              className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 print:hidden"
+            >
+              <Pencil className="h-3.5 w-3.5 mr-1.5" />
+              Atur Saldo Awal (Kas/Bank/Modal)
+            </Button>
           </CardHeader>
 
           <CardContent className="p-4 space-y-4 max-w-4xl mx-auto">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Kolom Kiri: ASET (AKTIVA) */}
-              <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/40 space-y-3 text-xs">
-                <div className="flex justify-between items-center border-b pb-2 font-bold text-slate-900">
-                  <span className="uppercase tracking-wider">ASET (AKTIVA LANCAR)</span>
-                  <span className="font-mono text-emerald-700 font-black">
-                    {formatRupiah(840000 + 42500000 + 3200000 + 28600000)}
-                  </span>
-                </div>
-                <div className="space-y-1.5 pl-2 text-slate-700">
-                  <div className="flex justify-between">
-                    <span>Kas di Laci Kasir (Cash on Hand)</span>
-                    <span className="font-mono">{formatRupiah(expectedCashInDrawer)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Bank BCA Rekening Apotek</span>
-                    <span className="font-mono">{formatRupiah(42500000 + metrics.totalNonCash)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Piutang Usaha Pasien & BPJS</span>
-                    <span className="font-mono">{formatRupiah(3200000)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Persediaan Obat & Alkes (Nilai FIFO Gudang)</span>
-                    <span className="font-mono">{formatRupiah(28600000 - metrics.totalCOGS * 0.1)}</span>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t flex justify-between font-bold text-slate-900">
-                  <span>TOTAL ASET BERSIH</span>
-                  <span className="font-mono text-emerald-700 font-black">
-                    {formatRupiah(expectedCashInDrawer + 42500000 + metrics.totalNonCash + 3200000 + (28600000 - metrics.totalCOGS * 0.1))}
-                  </span>
-                </div>
+            {!balanceSheet ? (
+              <div className="py-10 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+                <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                Menghitung posisi Neraca Keuangan riil dari Neon Postgres...
               </div>
+            ) : (
+              <>
+                {!balanceSheet.opening?.isConfigured && (
+                  <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 print:hidden">
+                    <span>
+                      Saldo awal <strong>Kas, Bank, Piutang, dan Modal Disetor</strong> belum diatur. Nilai persediaan, hutang PBF, penjualan &amp; beban sudah otomatis ditarik riil dari database.
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={openOpeningBalanceModal}
+                      className="h-7 text-[11px] font-bold border-amber-400 bg-white text-amber-900 shrink-0"
+                    >
+                      Isi Saldo Awal
+                    </Button>
+                  </div>
+                )}
 
-              {/* Kolom Kanan: KEWAJIBAN & EKUITAS (PASIVA) */}
-              <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/40 space-y-3 text-xs">
-                <div className="flex justify-between items-center border-b pb-2 font-bold text-slate-900">
-                  <span className="uppercase tracking-wider">KEWAJIBAN & EKUITAS</span>
-                  <span className="font-mono text-slate-800 font-black">
-                    {formatRupiah(expectedCashInDrawer + 42500000 + metrics.totalNonCash + 3200000 + (28600000 - metrics.totalCOGS * 0.1))}
-                  </span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Kolom Kiri: ASET (AKTIVA) */}
+                  <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/40 space-y-3 text-xs">
+                    <div className="flex justify-between items-center border-b pb-2 font-bold text-slate-900">
+                      <span className="uppercase tracking-wider">ASET (AKTIVA LANCAR)</span>
+                      <span className="font-mono text-emerald-700 font-black">
+                        {formatRupiah(balanceSheet.assets.totalAssets)}
+                      </span>
+                    </div>
+                    <div className="space-y-2 pl-2 text-slate-700">
+                      <div>
+                        <div className="flex justify-between">
+                          <span>Kas di Laci / Tunai</span>
+                          <span className="font-mono">{formatRupiah(balanceSheet.assets.cashOnHand)}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Awal {formatRupiah(balanceSheet.opening.openingCash)} + Penjualan tunai{" "}
+                          {formatRupiah(balanceSheet.meta.cashSales)}
+                        </p>
+                      </div>
+                      <div>
+                        <div className="flex justify-between">
+                          <span>Bank Operasional</span>
+                          <span className="font-mono">{formatRupiah(balanceSheet.assets.bankBalance)}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Awal {formatRupiah(balanceSheet.opening.openingBank)} + Non-tunai{" "}
+                          {formatRupiah(balanceSheet.meta.nonCashSales)} − Beban{" "}
+                          {formatRupiah(balanceSheet.meta.totalOperatingExpenses)} − Bayar PBF{" "}
+                          {formatRupiah(balanceSheet.meta.pbfPaidOut)}
+                        </p>
+                      </div>
+                      <div>
+                        <div className="flex justify-between">
+                          <span>Piutang Usaha</span>
+                          <span className="font-mono">{formatRupiah(balanceSheet.assets.accountsReceivable)}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Awal {formatRupiah(balanceSheet.opening.openingReceivables)} + Penjualan kredit{" "}
+                          {formatRupiah(balanceSheet.meta.creditSales)}
+                        </p>
+                      </div>
+                      <div>
+                        <div className="flex justify-between">
+                          <span>Persediaan Obat &amp; Alkes (ProductBatch FIFO)</span>
+                          <span className="font-mono">{formatRupiah(balanceSheet.assets.inventoryValue)}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          {Number(balanceSheet.meta.batchCount).toLocaleString("id-ID")} batch aktif &bull;{" "}
+                          {Number(balanceSheet.meta.totalStockQty).toLocaleString("id-ID")} unit
+                          {balanceSheet.meta.negBatchCount > 0 && (
+                            <span className="text-amber-700">
+                              {" "}
+                              ({balanceSheet.meta.negBatchCount} stok negatif ikut terhitung)
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t flex justify-between font-bold text-slate-900">
+                      <span>TOTAL ASET (AKTIVA)</span>
+                      <span className="font-mono text-emerald-700 font-black">
+                        {formatRupiah(balanceSheet.assets.totalAssets)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Kolom Kanan: KEWAJIBAN & EKUITAS (PASIVA) */}
+                  <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/40 space-y-3 text-xs">
+                    <div className="flex justify-between items-center border-b pb-2 font-bold text-slate-900">
+                      <span className="uppercase tracking-wider">KEWAJIBAN &amp; EKUITAS</span>
+                      <span className="font-mono text-slate-800 font-black">
+                        {formatRupiah(balanceSheet.totals.totalLiabilitiesAndEquity)}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-slate-700">
+                      <span className="font-bold text-slate-800 block text-[11px]">
+                        Kewajiban (Hutang Lancar):
+                      </span>
+                      <div className="pl-2">
+                        <div className="flex justify-between">
+                          <span>Hutang Faktur PBF Belum Lunas</span>
+                          <span className="font-mono">{formatRupiah(balanceSheet.liabilities.pbfPayables)}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Dari tabel Purchase ({balanceSheet.liabilities.unpaidInvoiceCount} invoice belum lunas)
+                        </p>
+                      </div>
+                      <div className="flex justify-between pl-2">
+                        <span>Titipan Konsinyasi (Saldo Awal)</span>
+                        <span className="font-mono">
+                          {formatRupiah(balanceSheet.liabilities.consignmentLiability)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between pl-2">
+                        <span>Hutang Lain-lain (Saldo Awal)</span>
+                        <span className="font-mono">
+                          {formatRupiah(balanceSheet.liabilities.otherPayables)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between pl-2 pt-1 font-semibold text-slate-800 border-t border-slate-200/70">
+                        <span>Total Kewajiban</span>
+                        <span className="font-mono">{formatRupiah(balanceSheet.liabilities.totalLiabilities)}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-slate-700 pt-2 border-t">
+                      <span className="font-bold text-slate-800 block text-[11px]">
+                        Ekuitas (Modal Pemilik):
+                      </span>
+                      <div className="flex justify-between pl-2">
+                        <span>Modal Disetor Pemilik</span>
+                        <span className="font-mono">{formatRupiah(balanceSheet.equity.paidInCapital)}</span>
+                      </div>
+                      <div className="flex justify-between pl-2">
+                        <span>Laba Ditahan (Saldo Awal)</span>
+                        <span className="font-mono">{formatRupiah(balanceSheet.equity.retainedEarnings)}</span>
+                      </div>
+                      <div className="pl-2">
+                        <div className="flex justify-between">
+                          <span>Laba Berjalan Kumulatif (Riil)</span>
+                          <span
+                            className={`font-mono font-bold ${
+                              balanceSheet.equity.currentEarnings < 0
+                                ? "text-rose-700"
+                                : "text-emerald-700"
+                            }`}
+                          >
+                            {formatRupiah(balanceSheet.equity.currentEarnings)}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Omset {formatRupiah(balanceSheet.meta.totalRevenue)} − HPP{" "}
+                          {formatRupiah(balanceSheet.meta.totalCOGS)} − Beban{" "}
+                          {formatRupiah(balanceSheet.meta.totalOperatingExpenses)}
+                        </p>
+                      </div>
+                      <div className="flex justify-between pl-2 pt-1 font-semibold text-slate-800 border-t border-slate-200/70">
+                        <span>Total Ekuitas</span>
+                        <span className="font-mono">{formatRupiah(balanceSheet.equity.totalEquity)}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t flex justify-between font-bold text-slate-900">
+                      <span>TOTAL PASIVA &amp; EKUITAS</span>
+                      <span className="font-mono text-slate-800 font-black">
+                        {formatRupiah(balanceSheet.totals.totalLiabilitiesAndEquity)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="space-y-1 text-slate-700">
-                  <span className="font-bold text-slate-800 block text-[11px]">Kewajiban (Hutang Lancar):</span>
-                  <div className="flex justify-between pl-2">
-                    <span>Hutang Faktur ke Distributor PBF</span>
-                    <span className="font-mono">{formatRupiah(18450000)}</span>
-                  </div>
-                  <div className="flex justify-between pl-2">
-                    <span>Titipan Konsinyasi Produk Herbal</span>
-                    <span className="font-mono">{formatRupiah(1250000)}</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1 text-slate-700 pt-2 border-t">
-                  <span className="font-bold text-slate-800 block text-[11px]">Ekuitas (Modal Pemilik):</span>
-                  <div className="flex justify-between pl-2">
-                    <span>Modal Disetor Pemilik</span>
-                    <span className="font-mono">{formatRupiah(50000000)}</span>
-                  </div>
-                  <div className="flex justify-between pl-2">
-                    <span>Laba Ditahan & Berjalan</span>
-                    <span className="font-mono text-emerald-700 font-bold">
-                      {formatRupiah(metrics.netProfit + 5440000)}
+                {/* Real Balance Badge */}
+                {balanceSheet.totals.isBalanced ? (
+                  <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                      <span className="font-bold">STATUS NERACA: BALANCE (SEIMBANG)</span>
+                    </div>
+                    <span className="text-[11px] font-mono">
+                      Aktiva = Kewajiban + Ekuitas (Selisih: Rp 0)
                     </span>
                   </div>
-                </div>
-
-                <div className="pt-2 border-t flex justify-between font-bold text-slate-900">
-                  <span>TOTAL PASIVA & EKUITAS</span>
-                  <span className="font-mono text-slate-800 font-black">
-                    {formatRupiah(expectedCashInDrawer + 42500000 + metrics.totalNonCash + 3200000 + (28600000 - metrics.totalCOGS * 0.1))}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Balance Badge */}
-            <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-emerald-900">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                <span className="font-bold">STATUS NERACA: BALANCE (SEIMBANG)</span>
-              </div>
-              <span className="text-[11px] font-mono">Aktiva = Kewajiban + Ekuitas</span>
-            </div>
+                ) : (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold block">
+                          STATUS NERACA: BELUM SEIMBANG — Selisih:{" "}
+                          <span className="font-mono">
+                            {formatRupiah(balanceSheet.totals.difference)}
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-amber-800">
+                          Klik <strong>Atur Saldo Awal</strong> → <strong>Hitung Otomatis Modal Disetor</strong> ({formatRupiah(balanceSheet.totals.suggestedOpeningCapital)}), atau pastikan faktur PBF baru sudah diikuti penambahan stok di Master Data.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </CardContent>
         </Card>
       )}
@@ -1903,6 +2145,168 @@ export default function LaporanAkuntansiPage() {
                   <>
                     <Save className="h-4 w-4 mr-1.5" />
                     Simpan Beban
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL ATUR SALDO AWAL NERACA (KAS / BANK / PIUTANG / HUTANG / MODAL) */}
+      <Dialog open={isOpeningModalOpen} onOpenChange={setIsOpeningModalOpen}>
+        <DialogContent onClose={() => setIsOpeningModalOpen(false)} className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 text-base">
+              <Scale className="h-5 w-5 text-emerald-600" />
+              Atur Saldo Awal Neraca Keuangan
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Saldo awal ini disimpan di Neon Postgres per unit bisnis ({activeBusiness?.name}). Nilai persediaan otomatis ditarik dari <strong>ProductBatch</strong> ({formatRupiah(Number(balanceSheet?.assets?.inventoryValue || 0))}) dan hutang PBF dari <strong>Purchase</strong> ({formatRupiah(Number(balanceSheet?.liabilities?.pbfPayables || 0))}).
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveOpeningBalances} className="space-y-3 text-xs">
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Tanggal Cut-Off Saldo Awal</label>
+              <Input
+                type="date"
+                required
+                value={obAsOfDate}
+                onChange={(e) => setObAsOfDate(e.target.value)}
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Saldo Awal Kas Laci (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={obCash}
+                  onChange={(e) => setObCash(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Saldo Awal Bank (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={obBank}
+                  onChange={(e) => setObBank(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Saldo Awal Piutang (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={obReceivables}
+                  onChange={(e) => setObReceivables(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Titipan Konsinyasi Awal (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={obConsignment}
+                  onChange={(e) => setObConsignment(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Hutang Lain-lain Awal (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={obOtherPayables}
+                  onChange={(e) => setObOtherPayables(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Laba Ditahan (Rp)</label>
+                <Input
+                  type="number"
+                  step="1"
+                  value={obRetainedEarnings}
+                  onChange={(e) => setObRetainedEarnings(e.target.value)}
+                  className="h-9 font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-emerald-950">Modal Disetor Pemilik (Rp)</label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setObPaidInCapital(String(computeModalAutoBalance()))}
+                  className="h-6 px-2 text-[10px] font-bold border-emerald-400 bg-white text-emerald-800 hover:bg-emerald-100"
+                >
+                  Hitung Otomatis ({formatRupiah(computeModalAutoBalance())})
+                </Button>
+              </div>
+              <Input
+                type="number"
+                min={0}
+                step="1"
+                value={obPaidInCapital}
+                onChange={(e) => setObPaidInCapital(e.target.value)}
+                className="h-9 font-mono font-black text-emerald-900 bg-white"
+              />
+              <p className="text-[10px] text-emerald-800">
+                Tombol <strong>Hitung Otomatis</strong> menyamakan total Aktiva awal (termasuk stok ProductBatch) dengan Kewajiban + Ekuitas sehingga neraca langsung <strong>Balance (Rp 0)</strong>.
+              </p>
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Catatan (Opsional)</label>
+              <Input
+                placeholder="Mis. Saldo cut-off awal mulai pakai sistem"
+                value={obNotes}
+                onChange={(e) => setObNotes(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <DialogFooter className="pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsOpeningModalOpen(false)}
+                disabled={isSavingOpening}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSavingOpening}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {isSavingOpening ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 mr-1.5" />
+                    Simpan Saldo Awal
                   </>
                 )}
               </Button>
