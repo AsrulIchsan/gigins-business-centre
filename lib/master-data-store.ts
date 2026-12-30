@@ -189,7 +189,7 @@ export const useMasterDataStore = create<MasterDataState>()(
         const sellPrice = data.sellPrice || Math.round(buyPrice * 1.25);
         const stockQty = data.initialStock !== undefined ? data.initialStock : 100;
         const batchNum = data.batchNumber?.trim() || `BCH-${Date.now().toString().slice(-6)}`;
-        const expDate = data.expiredDate?.trim() || "2027-12-31T00:00:00.000Z";
+        const expDate = data.expiredDate?.trim() || null;
 
         const defaultUnit: MockProductUnit = {
           id: `u-${id}-base`,
@@ -270,7 +270,7 @@ export const useMasterDataStore = create<MasterDataState>()(
                 batches.push({
                   id: `b-${id}-${Date.now().toString().slice(-4)}`,
                   batchNumber: `BCH-${new Date().getFullYear()}-01`,
-                  expiredDate: "2027-12-31",
+                  expiredDate: null,
                   quantity: newTotalStock,
                   buyPrice: p.units[0]?.buyPrice || 1000,
                 });
@@ -290,10 +290,13 @@ export const useMasterDataStore = create<MasterDataState>()(
       updateProductBatches: (id, batches) => {
         set((state) => {
           const currentList = state.products || INITIAL_PRODUCTS;
-          // Sort FIFO by expiration date
-          const sortedBatches = [...batches].sort(
-            (a, b) => new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime()
-          );
+          // Sort FIFO by expiration date (batches without expiration date go last)
+          const sortedBatches = [...batches].sort((a, b) => {
+            if (!a.expiredDate && !b.expiredDate) return 0;
+            if (!a.expiredDate) return 1;
+            if (!b.expiredDate) return -1;
+            return new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime();
+          });
           const totalStock = sortedBatches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
           const list = currentList.map((p) => {
             if (p.id === id) {
@@ -322,9 +325,12 @@ export const useMasterDataStore = create<MasterDataState>()(
           const currentList = state.products || INITIAL_PRODUCTS;
           const list = currentList.map((p) => {
             if (p.id === id) {
-              const updatedBatches = [...p.batches, newBatch].sort(
-                (a, b) => new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime()
-              );
+              const updatedBatches = [...p.batches, newBatch].sort((a, b) => {
+                if (!a.expiredDate && !b.expiredDate) return 0;
+                if (!a.expiredDate) return 1;
+                if (!b.expiredDate) return -1;
+                return new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime();
+              });
               const totalStock = updatedBatches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
               return {
                 ...p,

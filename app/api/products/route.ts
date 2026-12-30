@@ -27,7 +27,7 @@ const batchInputSchema = z.object({
   id: z.string().trim().max(120).optional(),
   batchNumber: z.string().trim().min(1, "Nomor batch wajib diisi").max(80),
   purchaseDate: z.string().trim().max(40).nullable().optional(),
-  expiredDate: z.string().trim().min(1, "Tanggal expired wajib diisi").max(40),
+  expiredDate: z.string().trim().max(40).nullable().optional(),
   quantity: z.number().min(-100000).max(10000000).default(0),
   buyPrice: z.number().nonnegative().max(1000000000).default(0),
 });
@@ -56,7 +56,7 @@ const createProductSchema = z.object({
   initialStock: z.number().nonnegative().max(10000000).default(0),
   batchNumber: z.string().trim().max(80).optional(),
   purchaseDate: z.string().trim().max(40).nullable().optional(),
-  expiredDate: z.string().trim().max(40).optional(),
+  expiredDate: z.string().trim().max(40).nullable().optional(),
   supplierName: z.string().trim().max(200).optional(),
   isConsignment: z.boolean().optional(),
   units: z.array(unitInputSchema).max(20).optional(),
@@ -156,7 +156,7 @@ export async function GET(request: NextRequest) {
           id: string;
           batchNumber: string;
           purchaseDate: string | null;
-          expiredDate: string;
+          expiredDate: string | null;
           quantity: number;
           buyPrice: number;
         }>;
@@ -205,10 +205,14 @@ export async function GET(request: NextRequest) {
               THEN to_char(b."purchaseDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
               ELSE NULL
             END,
-            'expiredDate', to_char(b."expiredDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            'expiredDate', CASE
+              WHEN b."expiredDate" IS NOT NULL
+              THEN to_char(b."expiredDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+              ELSE NULL
+            END,
             'quantity', b.quantity::float8,
             'buyPrice', b."buyPrice"::float8
-          ) ORDER BY b."expiredDate" ASC, b."createdAt" ASC
+          ) ORDER BY b."expiredDate" ASC NULLS LAST, b."createdAt" ASC
         ) AS batches
         FROM "ProductBatch" b
         WHERE b."productId" = p.id
@@ -253,7 +257,7 @@ export async function GET(request: NextRequest) {
           id: b.id,
           batchNumber: b.batchNumber,
           purchaseDate: b.purchaseDate || null,
-          expiredDate: b.expiredDate,
+          expiredDate: b.expiredDate || null,
           quantity: Number(b.quantity),
           buyPrice: canViewHpp ? Number(b.buyPrice) : 0,
         })),
@@ -408,7 +412,7 @@ export async function POST(request: NextRequest) {
           Boolean(body.purchaseDate?.trim()));
       if (shouldCreateBatch) {
         const batchNumber = body.batchNumber?.trim() || `BCH-${Date.now().toString().slice(-6)}`;
-        const expDate = parseUtcDate(body.expiredDate) || new Date("2027-12-31T00:00:00.000Z");
+        const expDate = parseUtcDate(body.expiredDate);
         const buyDate = parseUtcDate(body.purchaseDate);
         const batch = await tx.productBatch.create({
           data: {
@@ -504,7 +508,7 @@ export async function PUT(request: NextRequest) {
       include: {
         business: true,
         productUnits: { include: { unit: true } },
-        productBatches: { orderBy: { expiredDate: "asc" } },
+        productBatches: { orderBy: [{ expiredDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] },
       },
     });
 
@@ -541,7 +545,7 @@ export async function PUT(request: NextRequest) {
           );
         }
         seenBatchNumbers.add(key);
-        if (!parseUtcDate(b.expiredDate)) {
+        if (b.expiredDate && b.expiredDate.trim() && !parseUtcDate(b.expiredDate)) {
           return NextResponse.json(
             { success: false, message: `Tanggal expired untuk batch "${b.batchNumber}" tidak valid.` },
             { status: 400 }
@@ -760,7 +764,10 @@ export async function PUT(request: NextRequest) {
 
           // Update existing & create new batches
           for (const { input: b, trimmedNum, existing } of resolvedEntries) {
-            const validExpDate = parseUtcDate(b.expiredDate) || new Date("2027-12-31T00:00:00.000Z");
+            const validExpDate =
+              b.expiredDate !== undefined
+                ? parseUtcDate(b.expiredDate)
+                : existing?.expiredDate ?? null;
             const validBuyDate =
               b.purchaseDate !== undefined
                 ? parseUtcDate(b.purchaseDate)
@@ -862,7 +869,7 @@ export async function PUT(request: NextRequest) {
                 productId: product.id,
                 productUnitId: basePu.id,
                 batchNumber: `ADJ-${Date.now().toString().slice(-6)}`,
-                expiredDate: new Date("2027-12-31"),
+                expiredDate: null,
                 quantity: newData.totalStock,
                 buyPrice: buyRef,
               },

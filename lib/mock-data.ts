@@ -11,7 +11,7 @@ export interface MockBatch {
   id: string;
   batchNumber: string;
   purchaseDate?: string | null; // ISO string or null
-  expiredDate: string; // ISO string
+  expiredDate: string | null; // ISO string or null when not yet set
   quantity: number; // in base units
   buyPrice: number;
 }

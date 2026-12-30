@@ -382,7 +382,7 @@ async function main() {
           productId: dbProd.id,
           productUnitId: baseProductUnitId,
           batchNumber: b.batchNumber,
-          expiredDate: new Date(b.expiredDate),
+          expiredDate: b.expiredDate ? new Date(b.expiredDate) : null,
           quantity: b.quantity,
           buyPrice: b.buyPrice,
         },

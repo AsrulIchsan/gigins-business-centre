@@ -3,7 +3,7 @@ import { PrismaClient, StockTransactionType } from "@prisma/client";
 export interface BatchAllocation {
   batchId: string;
   batchNumber: string;
-  expiredDate: Date;
+  expiredDate: Date | null;
   qtyDeducted: number;
   buyPrice: number;
   subtotalCost: number;
@@ -39,7 +39,7 @@ export async function allocateStockFIFO(
       quantity: { gt: 0 },
     },
     orderBy: [
-      { expiredDate: "asc" },
+      { expiredDate: { sort: "asc", nulls: "last" } },
       { createdAt: "asc" },
     ],
   });

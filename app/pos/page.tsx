@@ -303,7 +303,7 @@ export default function PosPage() {
         sellPrice: pPrice,
         subtotal: pPrice * pQty,
         selectedBatchNumber: fifoBatch?.batchNumber || "BCH-ONLINE",
-        expiredDate: fifoBatch?.expiredDate || "2027-12-31",
+        expiredDate: fifoBatch?.expiredDate || "",
       });
     }
 
@@ -356,7 +356,7 @@ export default function PosPage() {
         subtotal: pPrice * pQty,
         isCompounding: Boolean(item.isCompounding),
         selectedBatchNumber: item.batchNumber || matched?.batches?.[0]?.batchNumber || "-",
-        expiredDate: matched?.batches?.[0]?.expiredDate || "2027-12-31",
+        expiredDate: matched?.batches?.[0]?.expiredDate || "",
       };
     });
 
@@ -442,7 +442,7 @@ export default function PosPage() {
     sellPrice: 1250,
     initialStock: 100,
     batchNumber: "",
-    expiredDate: "2027-12-31",
+    expiredDate: "",
     supplierName: "PT Kimia Farma Trading & Dist",
     hasSecondUnit: false,
     secondUnitName: "Strip",
@@ -464,7 +464,7 @@ export default function PosPage() {
       sellPrice: 1250,
       initialStock: 100,
       batchNumber: randomBatch,
-      expiredDate: "2027-12-31",
+      expiredDate: "",
       supplierName: "PT Kimia Farma Trading & Dist",
       hasSecondUnit: false,
       secondUnitName: "Strip",
@@ -715,7 +715,7 @@ export default function PosPage() {
           sellPrice: selectedUnit.sellPrice,
           subtotal: selectedUnit.sellPrice,
           selectedBatchNumber: fifoBatch ? fifoBatch.batchNumber : "BATCH-GEN",
-          expiredDate: fifoBatch ? fifoBatch.expiredDate : "2027-12-31",
+          expiredDate: fifoBatch?.expiredDate || "",
           isCompounding: saleType === "COMPOUNDING",
         },
       ]);
@@ -807,7 +807,7 @@ export default function PosPage() {
           sellPrice: aiProduct.price,
           subtotal: aiProduct.price,
           selectedBatchNumber: "BATCH-AI",
-          expiredDate: "2027-12-31",
+          expiredDate: "",
         },
       ]);
     }
@@ -1516,8 +1516,12 @@ export default function PosPage() {
                             <p className="font-bold text-slate-800 font-sans leading-tight line-clamp-1">{item.name}</p>
                             <div className="flex items-center gap-1 text-[8px] text-slate-400 font-mono">
                               <span>B:{item.selectedBatchNumber}</span>
-                              <span>&bull;</span>
-                              <span>Exp:{item.expiredDate?.slice(0, 10)}</span>
+                              {item.expiredDate && (
+                                <>
+                                  <span>&bull;</span>
+                                  <span>Exp:{item.expiredDate.slice(0, 10)}</span>
+                                </>
+                              )}
                             </div>
                           </td>
                           <td className="py-1 px-1 text-center">

@@ -83,9 +83,12 @@ function formatDateShort(iso?: string | null): string {
 function getPrimaryBatch(product: MockProduct): MockBatch | null {
   const list = product.batches || [];
   if (list.length === 0) return null;
-  const sorted = [...list].sort(
-    (a, b) => new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime()
-  );
+  const sorted = [...list].sort((a, b) => {
+    if (!a.expiredDate && !b.expiredDate) return 0;
+    if (!a.expiredDate) return 1;
+    if (!b.expiredDate) return -1;
+    return new Date(a.expiredDate).getTime() - new Date(b.expiredDate).getTime();
+  });
   // FEFO: prefer earliest batch that still has positive stock
   return sorted.find((b) => Number(b.quantity) > 0) || sorted[0];
 }
@@ -196,7 +199,7 @@ export default function MasterDataPage() {
       if (stockFilter === "NEG" && p.totalStock >= 0) return false;
       if (stockFilter === "EXP90") {
         const primary = getPrimaryBatch(p);
-        if (!primary || Number(primary.quantity) <= 0) return false;
+        if (!primary || !primary.expiredDate || Number(primary.quantity) <= 0) return false;
         if (getDaysUntilExpiration(primary.expiredDate) > 90) return false;
       }
       if (q) {
@@ -219,7 +222,12 @@ export default function MasterDataPage() {
     const negCount = products.filter((p) => p.totalStock < 0).length;
     const expSoonCount = products.filter((p) => {
       const primary = getPrimaryBatch(p);
-      return primary && Number(primary.quantity) > 0 && getDaysUntilExpiration(primary.expiredDate) <= 90;
+      return (
+        primary &&
+        Boolean(primary.expiredDate) &&
+        Number(primary.quantity) > 0 &&
+        getDaysUntilExpiration(primary.expiredDate as string) <= 90
+      );
     }).length;
     const totalAsset = products.reduce((sum, p) => {
       const unitBuy = p.units[0]?.buyPrice || 0;
@@ -243,7 +251,7 @@ export default function MasterDataPage() {
         id: b.id,
         batchNumber: b.batchNumber,
         purchaseDate: toDateInputValue(b.purchaseDate),
-        expiredDate: toDateInputValue(b.expiredDate) || "2027-12-31",
+        expiredDate: toDateInputValue(b.expiredDate),
         quantity: Number(b.quantity || 0),
         buyPrice: Number(b.buyPrice || (u ? u.buyPrice : 0) || 0),
       }))
@@ -258,15 +266,13 @@ export default function MasterDataPage() {
     const nextNum = editBatches.length + 1;
     const baseUnitObj = editingProduct?.units.find((u) => u.isBaseUnit) || editingProduct?.units[0];
     const defaultBuy = editUnitIndex === 0 ? editHpp : Number(baseUnitObj?.buyPrice || editHpp || 0);
-    const defaultExpYear = new Date().getFullYear() + 1;
-    const suggestedExp = `${defaultExpYear}-${today.slice(5)}`;
     setEditBatches((prev) => [
       ...prev,
       {
         localKey: `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         batchNumber: `BCH-${compactDate}-${String(nextNum).padStart(2, "0")}`,
         purchaseDate: today,
-        expiredDate: suggestedExp,
+        expiredDate: "",
         quantity: 0,
         buyPrice: defaultBuy,
       },
@@ -299,10 +305,6 @@ export default function MasterDataPage() {
     for (const b of editBatches) {
       if (!b.batchNumber.trim()) {
         alert("Nomor batch tidak boleh kosong.");
-        return;
-      }
-      if (!b.expiredDate) {
-        alert(`Tanggal expired untuk batch "${b.batchNumber}" wajib diisi.`);
         return;
       }
       const key = b.batchNumber.trim().toLowerCase();
@@ -380,7 +382,7 @@ export default function MasterDataPage() {
               id: b.id,
               batchNumber: b.batchNumber.trim(),
               purchaseDate: b.purchaseDate || null,
-              expiredDate: b.expiredDate,
+              expiredDate: b.expiredDate || null,
               quantity: Number(b.quantity || 0),
               buyPrice: Number(b.buyPrice || 0),
             })),
@@ -432,7 +434,7 @@ export default function MasterDataPage() {
           initialStock: Number(newStock || 0),
           batchNumber: newBatchNumber.trim() || undefined,
           purchaseDate: newPurchaseDate || null,
-          expiredDate: newExpiredDate || undefined,
+          expiredDate: newExpiredDate || null,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -647,7 +649,10 @@ export default function MasterDataPage() {
                     const isNeg = product.totalStock < 0;
                     const primaryBatch = getPrimaryBatch(product);
                     const batchCount = product.batches?.length || 0;
-                    const expBadge = primaryBatch ? getCompactExpBadge(primaryBatch.expiredDate) : null;
+                    const expBadge =
+                      primaryBatch && primaryBatch.expiredDate
+                        ? getCompactExpBadge(primaryBatch.expiredDate)
+                        : null;
 
                     return (
                       <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
@@ -1023,10 +1028,9 @@ export default function MasterDataPage() {
                             </div>
                             <div className="sm:col-span-3">
                               <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
-                                Tgl Expired *
+                                Tgl Expired
                               </label>
                               <Input
-                                required
                                 type="date"
                                 value={batch.expiredDate}
                                 onChange={(e) =>

@@ -101,7 +101,7 @@ export default function KartuStokPage() {
   const [isAddBatchOpen, setIsAddBatchOpen] = useState(false);
   const [addBatchForm, setAddBatchForm] = useState({
     batchNumber: "",
-    expiredDate: "2027-12-31",
+    expiredDate: "",
     quantity: 50,
     buyPrice: 1000,
     reason: "Penambahan batch baru dari gudang/opname",
@@ -230,7 +230,7 @@ export default function KartuStokPage() {
     const randomBatch = `BCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
     setAddBatchForm({
       batchNumber: randomBatch,
-      expiredDate: "2027-12-31",
+      expiredDate: "",
       quantity: 50,
       buyPrice: product.units[0]?.buyPrice || 1000,
       reason: "Penambahan batch baru fisik apotek",
@@ -334,7 +334,7 @@ export default function KartuStokPage() {
       type: "OPNAME",
       ref: `OPN-${Date.now().toString().slice(-6)}`,
       batch: product.batches[0]?.batchNumber || "FIFO-MAIN",
-      exp: product.batches[0]?.expiredDate || "2027-12-31",
+      exp: product.batches[0]?.expiredDate || "-",
       qtyIn: diff > 0 ? diff : 0,
       qtyOut: diff < 0 ? Math.abs(diff) : 0,
       balanceBefore: prevStock,
@@ -394,7 +394,7 @@ export default function KartuStokPage() {
       type: "OPNAME",
       ref: `DEL-${targetBatch.batchNumber.slice(0, 8)}`,
       batch: targetBatch.batchNumber,
-      exp: targetBatch.expiredDate,
+      exp: targetBatch.expiredDate || "-",
       qtyIn: 0,
       qtyOut: targetBatch.quantity,
       balanceBefore: prevTotal,
@@ -548,7 +548,7 @@ export default function KartuStokPage() {
           <CardContent className="p-4">
             <div className="space-y-3">
               {product.batches.map((batch, idx) => {
-                const badge = getExpirationBadge(batch.expiredDate);
+                const badge = batch.expiredDate ? getExpirationBadge(batch.expiredDate) : null;
                 const isFirstFifo = idx === 0;
 
                 return (
@@ -570,14 +570,16 @@ export default function KartuStokPage() {
                         <span className="font-mono font-bold text-sm text-slate-800">
                           {batch.batchNumber}
                         </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.badgeColor}`}
-                        >
-                          {badge.label}
-                        </span>
+                        {badge && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.badgeColor}`}
+                          >
+                            {badge.label}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        Kedaluwarsa: <b>{formatDateIndo(batch.expiredDate)}</b> &bull; Harga Beli:{" "}
+                        Kedaluwarsa: <b>{batch.expiredDate ? formatDateIndo(batch.expiredDate) : "-"}</b> &bull; Harga Beli:{" "}
                         {formatRupiah(batch.buyPrice || 0)}
                       </p>
                     </div>

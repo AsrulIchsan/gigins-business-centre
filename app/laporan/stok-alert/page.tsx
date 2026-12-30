@@ -46,18 +46,21 @@ export default function StokAlertPage() {
       .catch(() => setProducts([]));
   }, [activeBusiness?.slug]);
 
-  // 1. All batches with days to expiry
+  // 1. All batches with days to expiry (skip batches without an expiration date)
   const allBatches = products.flatMap((p) =>
-    (p.batches || []).map((b) => {
-      const days = getDaysUntilExpiration(b.expiredDate);
-      const badgeInfo = getExpirationBadge(b.expiredDate);
-      return {
-        product: p,
-        batch: b,
-        days,
-        ...badgeInfo,
-      };
-    })
+    (p.batches || [])
+      .filter((b) => Boolean(b.expiredDate))
+      .map((b) => {
+        const exp = b.expiredDate as string;
+        const days = getDaysUntilExpiration(exp);
+        const badgeInfo = getExpirationBadge(exp);
+        return {
+          product: p,
+          batch: b,
+          days,
+          ...badgeInfo,
+        };
+      })
   );
 
   const filteredBatches = allBatches

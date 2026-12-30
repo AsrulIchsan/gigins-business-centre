@@ -57,7 +57,7 @@ export default function StokOpnameMobilePage() {
                 productId: p.id,
                 name: p.name,
                 batchNumber: batch ? batch.batchNumber : "-",
-                expiredDate: batch ? batch.expiredDate : "-",
+                expiredDate: batch && batch.expiredDate ? batch.expiredDate : "-",
                 systemQty: p.totalStock,
                 physicalQty: p.totalStock,
                 difference: 0,
