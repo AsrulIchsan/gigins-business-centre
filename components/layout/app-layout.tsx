@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { BottomNav } from "./bottom-nav";
+import { IdleAutoRefresh } from "./idle-auto-refresh";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -47,6 +48,8 @@ export function AppLayout({ children }: AppLayoutProps) {
         {/* Mobile Bottom Navigation Bar */}
         <BottomNav />
       </div>
+      {/* Auto-refresh otomatis jika sesi standby/idle selama 30 menit */}
+      <IdleAutoRefresh timeoutMinutes={30} />
     </div>
   );
 }

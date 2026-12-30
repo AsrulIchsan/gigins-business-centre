@@ -6,6 +6,7 @@
 
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { IdleAutoRefresh } from "@/components/layout/idle-auto-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,12 @@ export default async function HubLayout({ children }: { children: React.ReactNod
     redirect("/login");
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <IdleAutoRefresh timeoutMinutes={30} />
+      {children}
+    </>
+  );
 }
 
 export const metadata = {
