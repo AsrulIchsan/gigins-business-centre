@@ -655,8 +655,8 @@ export default function PosOrderHistory({
     setIsReprintModalOpen(true);
   };
 
-  // Share receipt via WhatsApp
-  const handleShareWhatsApp = (order: UnifiedOrder) => {
+  // Share receipt via WhatsApp (tries active WA Gateway first, honestly falls back to wa.me)
+  const handleShareWhatsApp = async (order: UnifiedOrder) => {
     if (!order.phone) {
       alert("Nomor telepon/WhatsApp pelanggan tidak tersedia.");
       return;
@@ -668,8 +668,8 @@ export default function PosOrderHistory({
       .map((it) => `- ${it.productName} (${it.qty} ${it.unitName || "pcs"}): ${formatRupiah(it.subtotal)}`)
       .join("\n");
 
-    const text = encodeURIComponent(
-      `*STRUK TRANSAKSI APOTIK TAMANSARI*\n` +
+    const rawText =
+      `*STRUK TRANSAKSI ${businessName.toUpperCase()}*\n` +
       `No. Transaksi: ${order.orderNumber}\n` +
       `Tanggal: ${new Date(order.createdAt).toLocaleString("id-ID")}\n` +
       `Pelanggan: ${order.customerName}\n` +
@@ -679,11 +679,30 @@ export default function PosOrderHistory({
       `*Total Bayar:* ${formatRupiah(order.totalAmount)}\n` +
       `Metode: ${order.paymentMethod}\n` +
       `Status: ${order.status}\n\n` +
-      `Terima kasih telah mempercayakan kebutuhan kesehatan Anda di Apotik Tamansari.\n` +
-      `Semoga Lekas Sembuh!`
-    );
+      `Terima kasih telah berbelanja di ${businessName}.`;
 
-    window.open(`https://wa.me/${waPhone}?text=${text}`, "_blank");
+    try {
+      const res = await fetch("/api/wa/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug,
+          phone: waPhone,
+          message: rawText,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        alert(`Struk ${order.orderNumber} berhasil dikirim via Gateway WhatsApp ke ${waPhone}!`);
+        return;
+      }
+      if (json?.waMeUrl) {
+        window.open(json.waMeUrl, "_blank");
+        return;
+      }
+    } catch {}
+
+    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(rawText)}`, "_blank");
   };
 
   return (

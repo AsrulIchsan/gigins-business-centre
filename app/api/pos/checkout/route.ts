@@ -18,6 +18,7 @@ import { checkSubscriptionBlock } from "@/lib/subscription";
 import { allocateStockFIFO, executeFIFODeduction } from "@/lib/fifo";
 import { createSaleJournal } from "@/lib/accounting";
 import { logActivity } from "@/lib/logger";
+import { notifyOwnerNewTransaction } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
@@ -502,6 +503,26 @@ export async function POST(request: NextRequest) {
       },
       description: `Transaksi POS baru: ${saleNumber} — Total Rp ${dbResult.finalTotal.toLocaleString("id-ID")} (${body.paymentMethod})`,
       ipAddress,
+    }).catch(() => {});
+
+    // Auto-notify Owner via WhatsApp (non-blocking, text-only; skipped if disabled/manual)
+    notifyOwnerNewTransaction({
+      businessId: business.id,
+      businessSlug: business.slug,
+      businessName: business.name,
+      source: "POS",
+      orderNumber: saleNumber,
+      customerName: body.customer?.name || undefined,
+      paymentMethod: body.paymentMethod,
+      itemCount: dbResult.preparedItems.length,
+      totalAmount: dbResult.finalTotal,
+      cashierName: session.user.name,
+      items: dbResult.preparedItems.map((it) => ({
+        name: it.productName,
+        qty: it.qty,
+        unitName: it.unitName,
+        subtotal: it.subtotal,
+      })),
     }).catch(() => {});
 
     return NextResponse.json({

@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest, canAccessBusiness, isOwnerOrDevRole } from "@/lib/auth";
 import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
+import { notifyOwnerNewTransaction } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -483,6 +484,24 @@ export async function POST(request: NextRequest) {
       },
       include: { items: true, customer: true },
     });
+
+    // Auto-notify Owner via WhatsApp for incoming Webstore order (non-blocking)
+    notifyOwnerNewTransaction({
+      businessId: business.id,
+      businessSlug: business.slug,
+      businessName: business.name,
+      source: "WEBSTORE",
+      orderNumber,
+      customerName: body.customerName,
+      paymentMethod: body.paymentMethod || "QRIS",
+      itemCount: normalizedItems.length,
+      totalAmount: finalTotal,
+      items: created.items.map((it) => ({
+        name: it.productName,
+        qty: Number(it.quantity),
+        subtotal: Number(it.subtotal),
+      })),
+    }).catch(() => {});
 
     return NextResponse.json(
       {

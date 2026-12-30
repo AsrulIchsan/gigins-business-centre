@@ -37,6 +37,7 @@ import {
   Save,
 } from "lucide-react";
 import { useBusinessStore } from "@/lib/business-store";
+import { DailyWaReportButton } from "@/components/laporan/daily-wa-report-button";
 import { useAuth } from "@/lib/use-auth";
 import { formatRupiah, formatDateIndo } from "@/lib/utils";
 import { PosSaleRecord } from "@/lib/pos-sales-data";
@@ -681,6 +682,12 @@ export default function LaporanAkuntansiPage() {
             <Download className="mr-1.5 h-3.5 w-3.5 text-slate-600" />
             Ekspor Excel
           </Button>
+
+          {isOwner && (
+            <DailyWaReportButton
+              businessSlug={activeBusiness?.slug || "apotik-tamansari"}
+            />
+          )}
 
           <Button
             type="button"

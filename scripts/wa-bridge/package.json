@@ -1,0 +1,15 @@
+{
+  "name": "gbc-wa-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight text-only WhatsApp QR companion worker for Gigin's Business Centre (no media sync).",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  }
+}
