@@ -57,6 +57,7 @@ interface SubscriptionStatus {
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
   totalDaysAdded: number;
+  originalPriceRupiah: number;
   priceRupiah: number;
   hasQris: boolean;
   qrisImageUrl: string;
@@ -122,6 +123,7 @@ export default function DevConsolePage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // QRIS & Billing config form
+  const [originalPriceRupiah, setOriginalPriceRupiah] = useState(749000);
   const [priceRupiah, setPriceRupiah] = useState(499000);
   const [whatsappContact, setWhatsappContact] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
@@ -147,6 +149,7 @@ export default function DevConsolePage() {
         setSub(data.subscription);
         setTokens(Array.isArray(data.tokens) ? data.tokens : []);
         if (data.counts) setCounts(data.counts);
+        setOriginalPriceRupiah(Number(data.subscription?.originalPriceRupiah ?? 749000));
         setPriceRupiah(Number(data.subscription?.priceRupiah || 0));
         setWhatsappContact(data.subscription?.whatsappContact || "");
         setPaymentNote(data.subscription?.paymentNote || "");
@@ -224,6 +227,7 @@ export default function DevConsolePage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          originalPriceRupiah: Number(originalPriceRupiah || 0),
           priceRupiah: Number(priceRupiah || 0),
           whatsappContact: whatsappContact.trim(),
           paymentNote: paymentNote.trim(),
@@ -759,21 +763,52 @@ export default function DevConsolePage() {
               </div>
 
               <div className="sm:col-span-7 space-y-3">
-                <div>
-                  <label className="text-slate-300 font-semibold block mb-1">
-                    Biaya Perpanjangan / 30 Hari (Rp)
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="1000"
-                    value={priceRupiah}
-                    onChange={(e) => setPriceRupiah(Number(e.target.value) || 0)}
-                    className="bg-slate-950 border-slate-700 text-white font-mono h-9"
-                  />
-                  <span className="text-[10px] text-slate-400">
-                    Tampil sebagai: <strong className="text-slate-200">{formatRupiah(priceRupiah)}</strong>
-                  </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-300 font-semibold block mb-1">
+                      Harga Normal / Coret (Rp)
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={originalPriceRupiah}
+                      onChange={(e) => setOriginalPriceRupiah(Number(e.target.value) || 0)}
+                      className="bg-slate-950 border-slate-700 text-slate-300 font-mono h-9"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-300 font-semibold block mb-1">
+                      Harga Promo / 30 Hari (Rp)
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={priceRupiah}
+                      onChange={(e) => setPriceRupiah(Number(e.target.value) || 0)}
+                      className="bg-slate-950 border-emerald-600/60 text-emerald-300 font-mono font-bold h-9"
+                    />
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                  <div className="flex flex-col items-start leading-tight">
+                    <span className="text-[10px] text-slate-500 mb-0.5">Preview di akun Owner:</span>
+                    {originalPriceRupiah > priceRupiah && (
+                      <span className="text-[11px] text-slate-400 line-through font-mono leading-none">
+                        {formatRupiah(originalPriceRupiah)}
+                      </span>
+                    )}
+                    <span className="text-base font-black text-emerald-400 font-mono leading-tight mt-0.5">
+                      {formatRupiah(priceRupiah)}
+                      <span className="text-[10px] font-semibold text-slate-400 ml-1">/ 30 hari</span>
+                    </span>
+                  </div>
+                  {originalPriceRupiah > priceRupiah && (
+                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                      Hemat {Math.round(((originalPriceRupiah - priceRupiah) / originalPriceRupiah) * 100)}%
+                    </Badge>
+                  )}
                 </div>
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">

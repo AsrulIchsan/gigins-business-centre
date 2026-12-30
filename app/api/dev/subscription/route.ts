@@ -24,6 +24,7 @@ const DATA_URL_RE = /^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)
 
 const patchSchema = z.object({
   enabled: z.boolean().optional(),
+  originalPriceRupiah: z.number().nonnegative().max(100_000_000).optional(),
   priceRupiah: z.number().nonnegative().max(100_000_000).optional(),
   qrisImageUrl: z.string().max(1_600_000).nullable().optional(),
   paymentNote: z.string().max(600).optional(),
@@ -134,6 +135,9 @@ export async function PATCH(request: NextRequest) {
 
     const patch: any = {};
     if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
+    if (parsed.data.originalPriceRupiah !== undefined) {
+      patch.originalPriceRupiah = parsed.data.originalPriceRupiah;
+    }
     if (parsed.data.priceRupiah !== undefined) patch.priceRupiah = parsed.data.priceRupiah;
     if (parsed.data.paymentNote !== undefined) patch.paymentNote = parsed.data.paymentNote;
     if (parsed.data.whatsappContact !== undefined) patch.whatsappContact = parsed.data.whatsappContact;

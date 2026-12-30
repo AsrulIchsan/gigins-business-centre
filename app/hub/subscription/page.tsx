@@ -52,6 +52,7 @@ interface SubscriptionInfo {
   graceHoursRemaining: number;
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
+  originalPriceRupiah?: number;
   priceRupiah: number;
   hasQris: boolean;
   qrisImageUrl: string;
@@ -394,12 +395,32 @@ function SubscriptionContent() {
                 <QrCode className="w-4 h-4 text-purple-600" />
                 1. Scan QRIS Pembayaran
               </CardTitle>
-              <CardDescription className="text-xs">
-                Biaya perpanjangan 30 hari:{" "}
-                <strong className="text-purple-800 font-mono">
-                  {formatRupiah(sub?.priceRupiah || 0)}
-                </strong>
-              </CardDescription>
+              <div className="text-xs text-slate-500 mt-1">
+                <span className="block text-slate-500 mb-1.5">Biaya perpanjangan 30 hari:</span>
+                <div className="inline-flex items-end gap-2 bg-purple-50/70 border border-purple-200 rounded-xl px-3.5 py-2">
+                  <div className="flex flex-col items-start leading-tight">
+                    {Number(sub?.originalPriceRupiah || 0) > Number(sub?.priceRupiah || 0) && (
+                      <span className="text-[11px] text-slate-400 line-through font-mono leading-none mb-0.5">
+                        {formatRupiah(sub?.originalPriceRupiah || 0)}
+                      </span>
+                    )}
+                    <span className="text-lg font-black text-purple-900 font-mono leading-none">
+                      {formatRupiah(sub?.priceRupiah || 0)}
+                    </span>
+                  </div>
+                  {Number(sub?.originalPriceRupiah || 0) > Number(sub?.priceRupiah || 0) && (
+                    <Badge className="bg-emerald-600 text-white text-[10px] font-bold mb-0.5">
+                      Hemat{" "}
+                      {Math.round(
+                        ((Number(sub?.originalPriceRupiah || 0) - Number(sub?.priceRupiah || 0)) /
+                          Number(sub?.originalPriceRupiah || 1)) *
+                          100
+                      )}
+                      %
+                    </Badge>
+                  )}
+                </div>
+              </div>
             </CardHeader>
             <CardContent className="space-y-4 text-center">
               <div className="mx-auto w-56 h-56 rounded-2xl bg-slate-50 border border-purple-200 flex items-center justify-center overflow-hidden p-3 shadow-xs">

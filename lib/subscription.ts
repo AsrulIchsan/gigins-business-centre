@@ -16,6 +16,7 @@ export const SUBSCRIPTION_STATE_KEY = "subscription_state";
 
 export interface SubscriptionConfig {
   enabled: boolean;
+  originalPriceRupiah: number;
   priceRupiah: number;
   qrisImageUrl: string;
   paymentNote: string;
@@ -48,6 +49,7 @@ export interface SubscriptionAccessStatus {
   lastActivatedAt: string | null;
   lastTokenMasked: string | null;
   totalDaysAdded: number;
+  originalPriceRupiah: number;
   priceRupiah: number;
   hasQris: boolean;
   qrisImageUrl: string;
@@ -57,6 +59,7 @@ export interface SubscriptionAccessStatus {
 
 const DEFAULT_CONFIG: SubscriptionConfig = {
   enabled: false,
+  originalPriceRupiah: 749000,
   priceRupiah: 499000,
   qrisImageUrl: "",
   paymentNote:
@@ -183,6 +186,7 @@ export async function getSubscriptionAccessStatus(
     lastActivatedAt: state.lastActivatedAt,
     lastTokenMasked: state.lastTokenMasked,
     totalDaysAdded: Number(state.totalDaysAdded || 0),
+    originalPriceRupiah: Number(config.originalPriceRupiah ?? DEFAULT_CONFIG.originalPriceRupiah),
     priceRupiah: Number(config.priceRupiah || 0),
     hasQris: Boolean(config.qrisImageUrl),
     qrisImageUrl: config.qrisImageUrl || "",
@@ -259,6 +263,10 @@ export async function saveSubscriptionConfig(
   const { config: current } = await readSubscriptionRaw(true);
   const next: SubscriptionConfig = {
     enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
+    originalPriceRupiah:
+      patch.originalPriceRupiah !== undefined
+        ? Math.max(0, Math.round(Number(patch.originalPriceRupiah) || 0))
+        : Number(current.originalPriceRupiah ?? DEFAULT_CONFIG.originalPriceRupiah),
     priceRupiah:
       patch.priceRupiah !== undefined
         ? Math.max(0, Math.round(Number(patch.priceRupiah) || 0))
