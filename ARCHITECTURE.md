@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — Apotik Tamansari Pharmacy Management System
 
-> **Versi Dokumen:** 1.0.0  
-> **Tanggal:** November 2026  
-> **Status:** Living Document — diperbarui seiring perkembangan sistem
+> **Versi Dokumen:** 1.1.0  
+> **Tanggal:** 29 Desember 2026  
+> **Status:** Living Document — diperbarui sesuai kondisi produksi aktual (`gigins-business-centre`)
 
 ---
 
@@ -57,12 +57,14 @@
 
 ### 2.1 Core Framework
 
-| Teknologi | Versi | Fungsi |
+| Teknologi | Versi Aktual | Fungsi |
 |---|---|---|
-| **Next.js** | 14.2.x (App Router) | Full-stack framework — routing, SSR, API routes |
+| **Next.js** | **14.2.35** (App Router) | Full-stack framework — routing, RSC, API routes, patched `CVE-2025-29927` |
 | **TypeScript** | 5.4.x | Type safety di seluruh codebase |
 | **React** | 18.3.x | UI rendering library |
-| **Node.js** | 20.x LTS | Runtime environment |
+| **Node.js** | 20.x+ (Vercel runtime) | Runtime environment |
+
+*(Catatan: Upgrade mayor ke Next.js 16 / Zod 4 direkomendasikan sebagai jadwal pemeliharaan terpisah dengan uji regresi penuh.)*
 
 ### 2.2 Styling & UI
 
@@ -77,21 +79,20 @@
 
 ### 2.3 Database & ORM
 
-| Teknologi | Versi | Fungsi |
+| Teknologi | Versi Aktual | Fungsi |
 |---|---|---|
-| **PostgreSQL** | 16.x | Primary database |
-| **Prisma ORM** | 5.14.x | Type-safe database client & schema migration |
-| **Redis** | 7.x | Caching, session storage, job queue |
-| **BullMQ** | 5.x | Background job queue (laporan, pengiriman WA) |
+| **Neon Postgres** | Serverless PostgreSQL (`ap-southeast-1` / `sin1` Singapore) | Primary database produksi persisten (`gigins-business-centre-db`, Store ID `store_3CrIVefGM84g4huU`, terhubung via Vercel Marketplace ke `production`, `preview`, `development`) |
+| **Prisma ORM** | **5.22.0** | Type-safe database client & schema push (`DATABASE_URL` pooled + `DATABASE_URL_UNPOOLED` `directUrl`) |
+| **Redis / BullMQ** | *Rencana (opsional)* | Belum diaktifkan pada deployment saat ini |
 
 ### 2.4 Authentication & Security
 
-| Teknologi | Versi | Fungsi |
+| Teknologi | Versi Aktual | Fungsi |
 |---|---|---|
-| **NextAuth.js** | 5.x (Auth.js) | Authentication — session, JWT, OAuth |
-| **bcryptjs** | 2.4.x | Password hashing |
-| **jose** | 5.x | JWT signing & verification |
-| **zod** | 3.23.x | Schema validation di API routes |
+| **Custom JWT + HTTP-Only Cookie** | `jose` 6.2.17 (`HS256`) | Sesi `session_token` (`HttpOnly`, `Secure`, `SameSite=Lax`, expired 7 hari) menggunakan `NEXTAUTH_SECRET` wajib (fail-closed, tanpa fallback hardcoded) |
+| **bcryptjs** | 3.0.3 (cost 12) | Password hashing untuk akun internal (`User`) dan pelanggan Webstore (`Customer.passwordHash`) |
+| **zod** | **3.25.76** | Validasi skema ketat di seluruh API route |
+| **Google Gemini (`@google/genai`)** | 3.6.1 | Asisten Apoteker Pintar (`/api/b/[businessSlug]/ai-pharmacist`), prioritas model `gemini-2.5-flash` dengan stok live DB |
 
 ### 2.5 State Management & Data Fetching
 
@@ -143,41 +144,40 @@ flowchart TD
         SCANNER["Barcode Scanner\n(Camera / USB)"]
     end
 
-    subgraph NextJS["Next.js 14 App — Vercel / VPS"]
+    subgraph NextJS["Next.js 14.2.35 App — Vercel (gigins-business-centre)"]
         direction TB
         APPROUTER["App Router\n(RSC + Client Components)"]
-        APIROUTES["API Routes\n(/api/v1/...)"]
-        MIDDLEWARE["Middleware\n(Auth Check, RBAC, Rate Limit)"]
-        NEXTAUTH["NextAuth.js\n(Session Management)"]
+        MIDDLEWARE["middleware.ts\n(Edge JWT Verify, Subdomain Isolation, Security Headers)"]
+        APIROUTES["API Routes (/api/*)\n(JWT session_token + RBAC + Zod)"]
     end
 
-    subgraph DataLayer["Data Layer"]
-        PRISMA["Prisma ORM"]
-        POSTGRES["PostgreSQL 16\n(Supabase / Railway)"]
-        REDIS["Redis\n(Cache + Queue)"]
-        BULLMQ["BullMQ\n(Background Jobs)"]
+    subgraph DataLayer["Data Layer — Persisten"]
+        PRISMA["Prisma ORM 5.22.0\n(Pooled + Unpooled directUrl)"]
+        NEON["Neon Postgres\n(ap-southeast-1 / sin1 Singapore)\ngigins-business-centre-db"]
     end
 
     subgraph Integrations["External Integrations"]
-        FONNTE["Fonnte API\n(WhatsApp)"]
-        WEBSTORE_API["Webstore Internal API"]
-        KLIKDOKTER["KlikDokter API"]
-        WEBSTORE["Webstore\nApotik Tamansari"]
-        PAYMENT["Payment Gateway\n(QRIS / EDC)"]
+        GEMINI["Google Gemini API\n(Asisten Apoteker AI)"]
+        WEBSTORE["Webstore Publik (/store)\nstore.apotiktamansari.com"]
+        WEBHOOK["Webhook Channel Eksternal\n(x-webhook-secret)"]
     end
 
-    WEB --> APPROUTER
-    MOBILE --> APPROUTER
-    SCANNER --> APPROUTER
-    APPROUTER --> MIDDLEWARE
-    MIDDLEWARE --> NEXTAUTH
-    MIDDLEWARE --> APIROUTES
+    WEB --> MIDDLEWARE
+    MOBILE --> MIDDLEWARE
+    SCANNER --> MIDDLEWARE
+    WEBSTORE --> MIDDLEWARE
+    MIDDLEWARE --> APPROUTER
+    APPROUTER --> APIROUTES
+    WEBHOOK --> APIROUTES
     APIROUTES --> PRISMA
-    PRISMA --> POSTGRES
-    APIROUTES --> REDIS
-    BULLMQ --> FONNTE
-    BULLMQ --> POSTGRES
-    APIROUTES --> BULLMQ
+    PRISMA --> NEON
+    APIROUTES --> GEMINI
+```
+
+> **Catatan Deployment Aktual (Desember 2026):**  
+> - Proyek Vercel aktif: **`gigins-business-centre`** (`https://gigins-business-centre.vercel.app`, terpisah dari proyek `pos-apotik-tamansari`).  
+> - Penyimpanan file JSON lokal (`data/*.json`), `lib/audit-storage.ts`, dan fallback `/tmp` **telah dihapus seluruhnya**. Seluruh data operasional (akun, audit/login log, produk/batch, transaksi POS, pesanan online, pengaturan webstore, dan registrasi pelanggan) tersimpan permanen di **Neon Postgres**.  
+> - Aset PWA publik `/manifest.json` dan `/favicon.ico` dikecualikan dari redirect middleware sehingga berjalan tanpa error `404` maupun `Syntax error`.
     APIROUTES --> VMEDIMART
     APIROUTES --> KLIKDOKTER
     APIROUTES --> WEBSTORE
@@ -1828,18 +1828,23 @@ export const config = {
 };
 ```
 
-### 15.4 Security Measures Tambahan
+### 15.4 Security Measures & Status Hardening (Aktual — Desember 2026)
 
-| Measure | Implementasi |
+| Measure | Implementasi Aktual |
 |---|---|
-| **HTTPS Only** | Enforced di Vercel + HSTS header |
-| **Rate Limiting** | Redis-based rate limit di API routes (100 req/menit per IP) |
-| **Input Validation** | Zod schema validation di setiap API route |
-| **SQL Injection** | Prisma parameterized queries — tidak ada raw SQL |
-| **XSS Protection** | Next.js built-in + Content Security Policy header |
-| **Audit Log** | Semua aksi sensitif dicatat (siapa, apa, kapan) |
-| **Session Timeout** | NextAuth session expires dalam 8 jam (1 shift) |
-| **Environment Secrets** | Semua secret di `.env` — tidak ada hardcoded credential |
+| **HTTPS & Security Headers** | Enforced di Vercel + `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()` |
+| **Fail-Closed JWT Secret** | `NEXTAUTH_SECRET` wajib (min. 16 karakter) diset sebagai `sensitive` di Vercel; seluruh hardcoded fallback secret telah dihapus di `lib/auth.ts`, `middleware.ts`, dan AI Pharmacist route |
+| **Verifikasi Sesi di API** | Seluruh route API privat memverifikasi cookie `HttpOnly` `session_token` via `getSessionFromRequest(request)`. Cookie `user_profile` hanya untuk tampilan klien dan **tidak pernah** dipercaya untuk otorisasi |
+| **Zero Plaintext Passwords** | Password hanya disimpan sebagai hash bcrypt (cost 12) di Neon Postgres. `data/users.json` dihapus dari Git & disk, serta tidak ada password/hash yang dikembalikan oleh `/api/admin/users` maupun dibundel di client JS |
+| **Matriks Otorisasi API** | - `/api/admin/users` (`GET`/`POST`): **OWNER only** (`401` unauth, `403` non-owner)<br>- `/api/audit-logs` (`GET`): **OWNER / MANAGER** scoped ke bisnis; (`POST`): auth wajib, aktor diambil dari JWT<br>- `/api/products` (`GET`/`POST`/`PUT`): auth + isolasi bisnis; HPP (`buyPrice`) disembunyikan jika tanpa izin `can_view_hpp`<br>- `/api/pos/checkout` & `/api/pos/sales`: auth + isolasi bisnis, transaksi atomik Prisma + FIFO + jurnal<br>- `/api/online-orders`: list/`PROCESS_TO_POS`/ubah status wajib auth staf; tracking publik wajib cocok `orderNumber` + nomor HP; `CREATE_ORDER` publik tervalidasi Zod<br>- `/api/store/settings`: `GET` publik, `POST` **OWNER / MANAGER Apotik**<br>- `/api/store/auth`: registrasi & login wajib bcrypt (`Customer.passwordHash`)<br>- `/api/webhooks/online-order`: verifikasi `x-webhook-secret` fail-closed (`timingSafeEqual`)<br>- `/api/b/[businessSlug]/ai-pharmacist`: auth + isolasi bisnis apotek |
+| **Input Validation** | Zod (`3.25.76`) schema validation dengan batas panjang/jumlah di seluruh API route |
+| **SQL Injection** | Prisma parameterized queries — tidak ada raw SQL unsafe |
+| **XSS Protection** | Escaping HTML (`escapeHtml()`) pada seluruh field dinamis struk thermal di `lib/thermal-printer.ts` |
+| **Patch Middleware Bypass** | Next.js dinaikkan ke `14.2.35` (menutup `CVE-2025-29927` — header `x-middleware-subrequest` tertahan `307 /login`) |
+| **Audit Log** | Seluruh login (sukses/gagal) dan aktivitas sensitif tercatat permanen di tabel `LoginHistory` & `ActivityLog` Neon Postgres |
+| **Session Timeout** | JWT `session_token` kedaluwarsa dalam 7 hari (cookie `HttpOnly`, `Secure`, `SameSite=Lax`) |
+| **Environment Secrets** | `NEXTAUTH_SECRET` & `ONLINE_ORDER_WEBHOOK_SECRET` bertipe `sensitive` di Vercel; `GEMINI_API_KEY` disarankan dipindah ke tipe `sensitive` di dashboard Vercel |
+| **Dokumen Kredensial Lokal** | `DAFTAR_AKUN.md` masuk `.gitignore` agar tidak pernah ter-push ke GitHub |
 
 ---
 
@@ -1962,30 +1967,27 @@ flowchart TD
     Workers --> REDIS_CLOUD
 ```
 
-### 17.2 Environment Variables
+### 17.2 Environment Variables (Aktual — Vercel `gigins-business-centre`)
 
 ```bash
-# Database
-DATABASE_URL="postgresql://user:pass@host:5432/apotik_tamansari?pgbouncer=true"
-DIRECT_URL="postgresql://user:pass@host:5432/apotik_tamansari"  # Untuk migrasi Prisma
+# Database — Neon Postgres (auto-injected oleh integrasi Vercel Marketplace `gigins-business-centre-db`, region sin1)
+DATABASE_URL="postgresql://user:pass@ep-***-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL_UNPOOLED="postgresql://user:pass@ep-***.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"  # Dipakai Prisma directUrl
+POSTGRES_PRISMA_URL="..."
+POSTGRES_URL="..."
+POSTGRES_URL_NON_POOLING="..."
 
-# Auth
-NEXTAUTH_SECRET="your-super-secret-32-char-min"
-NEXTAUTH_URL="https://apotik-tamansari.vercel.app"
+# Auth & Webhook (diset sebagai `sensitive` di Vercel: production & preview)
+NEXTAUTH_SECRET="<csprng-secret-min-32-bytes>"
+ONLINE_ORDER_WEBHOOK_SECRET="<csprng-webhook-secret>"
 
-# Redis
-REDIS_URL="redis://default:pass@endpoint.upstash.io:6379"
+# AI Pharmacist (disarankan bertipe `sensitive` di Vercel)
+GEMINI_API_KEY="<google-gemini-api-key>"
 
-# WhatsApp
-FONNTE_TOKEN="your-fonnte-api-token"
-
-# Webhook Secrets
-VMEDIMART_WEBHOOK_SECRET="your-vmedimart-secret"
-KLIKDOKTER_WEBHOOK_SECRET="your-klikdokter-secret"
-
-# App Config
-NEXT_PUBLIC_APP_NAME="Apotik Tamansari"
-NEXT_PUBLIC_APP_URL="https://apotik-tamansari.vercel.app"
+# Seed Awal (hanya digunakan saat menjalankan `npx jiti prisma/seed.ts` secara manual)
+# SEED_OWNER_PASSWORD="..."
+# SEED_STAFF_PASSWORD="..."
+# SEED_FORCE_RESET_PASSWORDS="false"
 ```
 
 ### 17.3 CI/CD Pipeline
@@ -2034,19 +2036,17 @@ jobs:
 
 | Tool | Fungsi |
 |---|---|
-| **Vercel Analytics** | Web Vitals (LCP, FID, CLS) monitoring |
-| **Sentry** | Error tracking & alerting |
-| **Upstash Redis Console** | Queue monitoring & Redis metrics |
-| **Supabase Dashboard** | DB performance, slow queries |
-| **BullMQ Dashboard** | Job queue status & failed jobs |
+| **Vercel Deployments & Runtime Logs** | Monitoring status build, error runtime serverless, dan fungsi |
+| **Neon Console (`gigins-business-centre-db`)** | Monitoring compute CU-hours, storage, branches, dan query PostgreSQL |
+| **Audit Trail (`/hub/audit-logs`)** | Riwayat login (`LoginHistory`) & aktivitas pegawai (`ActivityLog`) langsung dari Neon Postgres |
 
 ### 17.5 Backup Strategy
 
 | Data | Frekuensi | Metode |
 |---|---|---|
-| PostgreSQL | Setiap hari, otomatis | Supabase Point-in-Time Recovery (PITR) |
-| File upload (gambar produk) | Real-time | Supabase Storage (redundant) |
-| Redis | Tidak perlu backup | Hanya cache — dapat direcreate dari DB |
+| **Neon Postgres (`neondb`)** | Berkelanjutan (otomatis) | Neon History / Branching / Point-in-Time Restore (data tidak hilang saat redeploy web) |
+| **Pengaturan Webstore & QRIS** | Otomatis di DB | Disimpan di tabel `AppSetting` (`key: "webstore_settings"`) pada Neon Postgres |
+| **Skema & Seed** | Versioned di Git | `prisma/schema.prisma` & `prisma/seed.ts` (idempotent, tanpa password hardcoded) |
 
 ---
 

@@ -105,7 +105,12 @@ export async function middleware(request: NextRequest) {
     if (INTERNAL_PREFIXES.some((p) => pathname.startsWith(p))) {
       return withSecurityHeaders(NextResponse.redirect(new URL("/store", request.url)));
     }
-    if (!pathname.startsWith("/store") && !pathname.startsWith("/api") && !pathname.startsWith("/_next")) {
+    if (
+      !pathname.startsWith("/store") &&
+      !pathname.startsWith("/api") &&
+      !pathname.startsWith("/_next") &&
+      !/^\/[^/]+\/tanya-asisten-ai(\/|$)/.test(pathname)
+    ) {
       return withSecurityHeaders(NextResponse.rewrite(new URL(`/store${pathname}`, request.url)));
     }
   }
@@ -142,8 +147,12 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.next());
   }
 
-  // Halaman publik webstore
-  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  // Halaman publik webstore & Tanya Asisten Obat AI (/[businessSlug]/tanya-asisten-ai)
+  const isPublicAiChat = /^\/[^/]+\/tanya-asisten-ai(\/|$)/.test(pathname);
+  if (
+    isPublicAiChat ||
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  ) {
     return withSecurityHeaders(NextResponse.next());
   }
 

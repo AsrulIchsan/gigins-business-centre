@@ -30,6 +30,9 @@ yarn-error.log*
 # runtime / local seed json data (sensitive credentials removed; use Neon Postgres)
 /data/
 
+# local credential reference (NEVER commit or push)
+DAFTAR_AKUN.md
+
 # vercel
 .vercel
 
