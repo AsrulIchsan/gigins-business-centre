@@ -22,7 +22,7 @@ export interface SafeUserRecord {
   name: string;
   email: string;
   phone: string;
-  role: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
+  role: "DEVELOPER" | "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
   isActive: boolean;
   assignedBusinesses: UserBusinessAssignment[];
   lastLogin: string;
@@ -123,10 +123,13 @@ export async function findDbUserByIdentifier(rawIdentifier: string) {
 }
 
 /**
- * List users safely (NEVER exposes hashedPassword or plaintext passwords).
+ * List users safely (NEVER exposes hashedPassword, plaintext passwords, or DEVELOPER accounts to non-developers).
  */
 export async function listSafeUsers(businessSlug?: string | null): Promise<SafeUserRecord[]> {
   const users = await prisma.user.findMany({
+    where: {
+      role: { not: "DEVELOPER" },
+    },
     include: {
       businessAccesses: {
         include: { business: true },

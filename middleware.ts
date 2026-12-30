@@ -85,6 +85,7 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
 // Public endpoints (pages)
 const PUBLIC_PATHS = [
   "/login",
+  "/login-dev",
   "/store",
   "/webstore",
 ];
@@ -132,6 +133,8 @@ export async function middleware(request: NextRequest) {
       "/crm",
       "/laporan",
       "/settings",
+      "/dev",
+      "/login-dev",
     ];
     if (INTERNAL_PREFIXES.some((p) => pathname.startsWith(p))) {
       return withSecurityHeaders(NextResponse.redirect(new URL("/store", request.url)));
@@ -171,6 +174,9 @@ export async function middleware(request: NextRequest) {
         const res = NextResponse.next();
         return withSecurityHeaders(clearAuthCookies(res));
       }
+      if (payload.platformRole === "DEVELOPER") {
+        return withSecurityHeaders(NextResponse.redirect(new URL("/dev", request.url)));
+      }
       if (payload.platformRole === "OWNER") {
         return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
       }
@@ -181,6 +187,19 @@ export async function middleware(request: NextRequest) {
           ? `/b/${targetSlug}/pos`
           : `/b/${targetSlug}/dashboard`;
       return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
+    }
+    return withSecurityHeaders(NextResponse.next());
+  }
+
+  // 1b. Halaman login khusus Developer (/login-dev)
+  if (pathname === "/login-dev") {
+    if (payload && payload.isActive && payload.platformRole === "DEVELOPER") {
+      const serverEpoch = await fetchCurrentSessionEpoch(request);
+      const tokenEpoch = typeof payload.sessionEpoch === "number" ? payload.sessionEpoch : 0;
+      if (serverEpoch !== null && tokenEpoch < serverEpoch) {
+        return withSecurityHeaders(clearAuthCookies(NextResponse.next()));
+      }
+      return withSecurityHeaders(NextResponse.redirect(new URL("/dev", request.url)));
     }
     return withSecurityHeaders(NextResponse.next());
   }
@@ -209,6 +228,9 @@ export async function middleware(request: NextRequest) {
 
   // 3. Routing Root "/" -> Redirect sesuai role
   if (pathname === "/") {
+    if (payload.platformRole === "DEVELOPER") {
+      return withSecurityHeaders(NextResponse.redirect(new URL("/dev", request.url)));
+    }
     if (payload.platformRole === "OWNER") {
       return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
     }
@@ -221,9 +243,20 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(new URL(targetUrl, request.url)));
   }
 
-  // 4. Proteksi Portal Owner (/hub) — HANYA UNTUK ROLE OWNER
+  // 3b. Proteksi Developer Console (/dev) — HANYA UNTUK ROLE DEVELOPER
+  if (pathname.startsWith("/dev")) {
+    if (payload.platformRole !== "DEVELOPER") {
+      if (payload.platformRole === "OWNER") {
+        return withSecurityHeaders(NextResponse.redirect(new URL("/hub", request.url)));
+      }
+      return withSecurityHeaders(NextResponse.redirect(new URL("/login-dev", request.url)));
+    }
+    return withSecurityHeaders(NextResponse.next());
+  }
+
+  // 4. Proteksi Portal Owner (/hub) — HANYA UNTUK ROLE OWNER atau DEVELOPER
   if (pathname.startsWith("/hub")) {
-    if (payload.platformRole !== "OWNER") {
+    if (payload.platformRole !== "OWNER" && payload.platformRole !== "DEVELOPER") {
       const firstAccess = Array.isArray(payload.businessAccesses) ? payload.businessAccesses[0] : undefined;
       const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";
       const targetUrl =
@@ -240,7 +273,7 @@ export async function middleware(request: NextRequest) {
     const segments = pathname.split("/");
     const slug = segments[2];
 
-    if (payload.platformRole === "OWNER") {
+    if (payload.platformRole === "OWNER" || payload.platformRole === "DEVELOPER") {
       return withSecurityHeaders(NextResponse.next());
     }
 
@@ -271,7 +304,11 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/laporan/analitik") ||
     /^\/b\/[^/]+\/(inventory\/pbf|pembelian|akuntansi)(\/|$)/.test(pathname) ||
     /^\/b\/[^/]+\/laporan(\/(shift|analitik))?\/?$/.test(pathname);
-  if (isOwnerOnlyRoute && payload.platformRole !== "OWNER") {
+  if (
+    isOwnerOnlyRoute &&
+    payload.platformRole !== "OWNER" &&
+    payload.platformRole !== "DEVELOPER"
+  ) {
     const accesses = Array.isArray(payload.businessAccesses) ? payload.businessAccesses : [];
     const firstAccess = accesses[0];
     const targetSlug = firstAccess?.businessSlug || "apotik-tamansari";

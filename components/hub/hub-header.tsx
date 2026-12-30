@@ -1,18 +1,45 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, LayoutDashboard, Shield, History, LogOut, ArrowLeft } from "lucide-react";
+import { Building2, LayoutDashboard, Shield, History, LogOut, ArrowLeft, KeyRound, Terminal } from "lucide-react";
 import { useAuth } from "@/lib/use-auth";
 
 export function HubHeader() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const [subBadge, setSubBadge] = useState<{ text: string; cls: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/subscription/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.success || !d.subscription) return;
+        const s = d.subscription;
+        if (!s.enabled) {
+          setSubBadge(null);
+        } else if (s.isExpired) {
+          setSubBadge({ text: "Expired", cls: "bg-rose-600 text-white" });
+        } else if (typeof s.daysRemaining === "number") {
+          setSubBadge({
+            text: `${s.daysRemaining}h`,
+            cls: s.daysRemaining <= 7 ? "bg-amber-500 text-white" : "bg-emerald-600 text-white",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   const navItems = [
     { href: "/hub", label: "Overview Platform", icon: LayoutDashboard },
     { href: "/hub/access-control", label: "Role & Access Control", icon: Shield },
     { href: "/hub/audit-logs", label: "Login & Audit Logs", icon: History },
+    { href: "/hub/subscription", label: "Token & Langganan", icon: KeyRound, showBadge: true },
   ];
 
   return (
@@ -53,6 +80,11 @@ export function HubHeader() {
                 >
                   <Icon className={`w-4 h-4 ${isActive ? "text-indigo-600" : "text-gray-400"}`} />
                   {item.label}
+                  {item.showBadge && subBadge && (
+                    <span className={`ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${subBadge.cls}`}>
+                      {subBadge.text}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -66,6 +98,17 @@ export function HubHeader() {
                 {user?.role || "OWNER"}
               </span>
             </div>
+
+            {user?.role === "DEVELOPER" && (
+              <Link
+                href="/dev"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 text-cyan-300 text-xs font-bold hover:bg-slate-800 transition"
+                title="Kembali ke Developer Console"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Dev</span>
+              </Link>
+            )}
 
             <Link
               href="/b/apotik-tamansari/pos"
@@ -104,6 +147,11 @@ export function HubHeader() {
               >
                 <Icon className="w-3.5 h-3.5" />
                 {item.label}
+                {item.showBadge && subBadge && (
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${subBadge.cls}`}>
+                    {subBadge.text}
+                  </span>
+                )}
               </Link>
             );
           })}

@@ -6,8 +6,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
 import { logActivity } from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import {
   listSafeUsers,
   upsertDbUser,
@@ -49,12 +51,14 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: hanya Owner yang dapat mengelola akun pegawai." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug");
@@ -79,12 +83,14 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: hanya Owner yang dapat mengubah akun pegawai." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = adminUserActionSchema.safeParse(rawBody);
@@ -115,6 +121,35 @@ export async function POST(request: NextRequest) {
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
       request.headers.get("x-real-ip") ??
       "127.0.0.1";
+
+    // Strict anti-backdoor: OWNER/non-DEVELOPER cannot inspect, modify, disable, delete, or hijack DEVELOPER accounts
+    const callerIsDev = session.user.platformRole === "DEVELOPER";
+    if (!callerIsDev) {
+      if (userId) {
+        const targetCheck = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { role: true, email: true },
+        });
+        if (targetCheck && (targetCheck.role === "DEVELOPER" || targetCheck.email.toLowerCase() === "dev@gigins.business.centre.com")) {
+          return NextResponse.json(
+            { success: false, message: "Pengguna tidak ditemukan." },
+            { status: 404 }
+          );
+        }
+      }
+      if (email && email.trim().toLowerCase() === "dev@gigins.business.centre.com") {
+        return NextResponse.json(
+          { success: false, message: "Email ini tidak tersedia untuk akun bisnis." },
+          { status: 403 }
+        );
+      }
+      if (role && String(role).toUpperCase() === "DEVELOPER") {
+        return NextResponse.json(
+          { success: false, message: "Role tidak diizinkan." },
+          { status: 403 }
+        );
+      }
+    }
 
     let targetUser: any = null;
     let description = "";

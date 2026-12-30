@@ -34,7 +34,7 @@ export function Header() {
   const pathname = usePathname();
   const { activeBusiness, availableBusinesses, switchBusiness, platformName } = useBusinessStore();
   const { user, logout } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const { isOpen: isSidebarOpen, toggle: toggleSidebar } = useSidebarStore();
   const { isOpen: isAiOpen, toggle: toggleAiChat, close: closeAiChat } = useAiPharmacistStore();
   const [showRoleMenu, setShowRoleMenu] = useState(false);
@@ -526,9 +526,19 @@ export function Header() {
                 </div>
               </div>
 
-              {/* Portal Owner Link if OWNER */}
-              {user?.role === "OWNER" && (
-                <div className="py-1 border-b mb-1">
+              {/* Portal Owner / Dev Console Link if OWNER or DEVELOPER */}
+              {(user?.role === "OWNER" || user?.role === "DEVELOPER") && (
+                <div className="py-1 border-b mb-1 space-y-0.5">
+                  {user?.role === "DEVELOPER" && (
+                    <Link
+                      href="/dev"
+                      onClick={() => setShowRoleMenu(false)}
+                      className="w-full text-left px-3 py-1.5 text-xs rounded-lg flex items-center gap-2 text-cyan-700 hover:bg-cyan-50 font-bold transition-colors"
+                    >
+                      <Building2 className="h-3.5 w-3.5" />
+                      <span>Buka Developer Console</span>
+                    </Link>
+                  )}
                   <Link
                     href="/hub"
                     onClick={() => setShowRoleMenu(false)}

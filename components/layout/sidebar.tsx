@@ -56,7 +56,7 @@ export function Sidebar() {
   const { isOpen, close } = useSidebarStore();
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const isPlastic = activeBusiness.type === "RETAIL_PLASTIC";
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
 
   // Dynamic Navigation Sections based on Business Type
   const navigationSections: NavSection[] = isPharmacy
@@ -201,7 +201,7 @@ export function Sidebar() {
               if (
                 (section.title.includes("PORTAL & KEAMANAN") ||
                   section.title.includes("LAPORAN & AKUNTANSI")) &&
-                user?.role !== "OWNER"
+                user?.role !== "OWNER" && user?.role !== "DEVELOPER"
               ) {
                 return false;
               }
@@ -292,7 +292,7 @@ export function Sidebar() {
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span
                   className={`text-[9px] px-1.5 py-0 rounded font-bold uppercase ${
-                    user?.role === "OWNER"
+                    user?.role === "OWNER" || user?.role === "DEVELOPER"
                       ? "bg-purple-100 text-purple-800"
                       : isPharmacy
                       ? "bg-emerald-100 text-emerald-800"

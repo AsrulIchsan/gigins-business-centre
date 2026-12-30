@@ -9,7 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { PurchaseStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -76,13 +77,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     if (!isOwner) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
@@ -197,13 +200,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     if (!isOwner) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = createPbfSchema.safeParse(rawBody);
@@ -344,13 +349,15 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     if (!isOwner) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = patchPbfSchema.safeParse(rawBody);
@@ -444,13 +451,15 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     if (!isOwner) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: fitur PBF hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get("id") || "").trim();

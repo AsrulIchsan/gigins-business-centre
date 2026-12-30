@@ -122,6 +122,7 @@ export default function PosOrderHistory({
   const { user } = useAuth();
   const canDeleteHistory =
     user?.role === "OWNER" ||
+    user?.role === "DEVELOPER" ||
     user?.role === "KASIR" ||
     user?.role === "MANAJER";
   const currentCashier = propCashier || user?.name || "Kasir Utama";

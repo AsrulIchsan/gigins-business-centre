@@ -12,7 +12,7 @@ export function BottomNav() {
   const pathname = usePathname();
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
 
   const navItems = [

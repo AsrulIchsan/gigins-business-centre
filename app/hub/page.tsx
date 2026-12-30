@@ -98,7 +98,7 @@ export default function HubPage() {
         return;
       }
       alert(data.message || "Semua sesi berhasil diputus. Mengalihkan ke halaman login...");
-      window.location.href = "/login";
+      window.location.href = user?.role === "DEVELOPER" ? "/login-dev" : "/login";
     } catch {
       alert("Terjadi kesalahan saat mengirim perintah refresh server.");
     } finally {
@@ -113,6 +113,10 @@ export default function HubPage() {
           fetch("/api/audit-logs?limit=5", { cache: "no-store" }),
           fetch("/api/hub/summary", { cache: "no-store" }),
         ]);
+        if (sumRes.status === 402 || auditRes.status === 402) {
+          window.location.href = "/hub/subscription?expired=1";
+          return;
+        }
         const data = await auditRes.json().catch(() => null);
         if (data?.success) {
           if (Array.isArray(data.loginLogs)) {

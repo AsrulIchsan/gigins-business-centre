@@ -10,7 +10,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { OnlineChannel, OnlineOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { getSessionFromRequest, canAccessBusiness, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -141,7 +142,7 @@ export async function GET(request: NextRequest) {
       }
 
       if (
-        session.user.platformRole !== "OWNER" &&
+        !isOwnerOrDevRole(session.user.platformRole) &&
         dbOrder.business?.slug &&
         !canAccessBusiness(session, dbOrder.business.slug)
       ) {
@@ -182,7 +183,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (session.user.platformRole !== "OWNER" && !canAccessBusiness(session, businessSlug)) {
+    if (!isOwnerOrDevRole(session.user.platformRole) && !canAccessBusiness(session, businessSlug)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak ke pesanan bisnis ini." },
         { status: 403, headers: NO_CACHE_HEADERS }
@@ -276,7 +277,7 @@ export async function PATCH(request: NextRequest) {
         );
       }
     } else if (
-      session.user.platformRole !== "OWNER" &&
+      !isOwnerOrDevRole(session.user.platformRole) &&
       dbOrder.business?.slug &&
       !canAccessBusiness(session, dbOrder.business.slug)
     ) {
@@ -355,7 +356,7 @@ export async function POST(request: NextRequest) {
           { status: 401 }
         );
       }
-      if (session.user.platformRole !== "OWNER" && !canAccessBusiness(session, businessSlug)) {
+      if (!isOwnerOrDevRole(session.user.platformRole) && !canAccessBusiness(session, businessSlug)) {
         return NextResponse.json(
           { success: false, message: "Akses ditolak." },
           { status: 403 }
@@ -509,8 +510,10 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    const isOwner = session.user.platformRole === "OWNER";
-    const allowedRoles = ["OWNER", "KASIR", "MANAGER", "MANAJER"];
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
+    const allowedRoles = ["DEVELOPER", "OWNER", "KASIR", "MANAGER", "MANAJER"];
     if (!allowedRoles.includes(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: Anda tidak memiliki izin menghapus riwayat pesanan." },

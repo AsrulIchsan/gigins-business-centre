@@ -12,7 +12,7 @@ export function InventoryNavTabs() {
   const pathname = usePathname();
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const isDynamic = pathname?.startsWith("/b/");
   const currentSlug = activeBusiness.slug;

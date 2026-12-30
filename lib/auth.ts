@@ -25,11 +25,28 @@ export type Permission =
   | "can_manage_promo"
   | "can_export_data";
 
+export type PlatformRole =
+  | "DEVELOPER"
+  | "OWNER"
+  | "ADMIN"
+  | "APOTEKER"
+  | "TTK"
+  | "KASIR"
+  | "MANAJER";
+
+export function isDeveloperRole(role?: string | null): boolean {
+  return role === "DEVELOPER";
+}
+
+export function isOwnerOrDevRole(role?: string | null): boolean {
+  return role === "OWNER" || role === "DEVELOPER";
+}
+
 export interface SessionUser {
   id: string;
   name: string;
   email: string;
-  platformRole: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
+  platformRole: PlatformRole;
   isActive: boolean;
 }
 
@@ -52,7 +69,7 @@ export interface TokenPayload {
   userId: string;
   email: string;
   name: string;
-  platformRole: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
+  platformRole: PlatformRole;
   isActive: boolean;
   businessAccesses: BusinessAccess[];
   sessionEpoch?: number;
@@ -169,11 +186,12 @@ export function canAccessBusiness(
   businessSlug: string
 ): boolean {
   if (!session) return false;
-  if (session.user.platformRole === "OWNER") return true;
+  if (isOwnerOrDevRole(session.user.platformRole)) return true;
   return session.businessAccesses.some((a) => a.businessSlug === businessSlug);
 }
 
 export function getPostLoginRedirect(session: AuthSession): string {
+  if (isDeveloperRole(session.user.platformRole)) return "/dev";
   if (session.user.platformRole === "OWNER") return "/hub";
   const first = session.businessAccesses[0];
   if (!first) return "/login";

@@ -45,8 +45,9 @@ export async function POST(request: NextRequest) {
     // 1. Cari user di Neon Postgres (Prisma)
     const dbUser = await findDbUserByIdentifier(trimmedInput);
 
-    if (!dbUser) {
-      console.warn(`[Auth Login] Failed login attempt for unknown identifier from ${ipAddress}`);
+    // Akun DEVELOPER hanya boleh masuk melalui sublink khusus /login-dev
+    if (!dbUser || dbUser.role === "DEVELOPER") {
+      console.warn(`[Auth Login] Failed login attempt for unknown/restricted identifier from ${ipAddress}`);
       return NextResponse.json(
         { success: false, message: "Email atau password yang Anda masukkan salah." },
         { status: 401 }

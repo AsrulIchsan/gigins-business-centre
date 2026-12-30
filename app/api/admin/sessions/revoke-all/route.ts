@@ -7,7 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
 import { bumpGlobalSessionEpoch } from "@/lib/session-control";
 import { logActivity } from "@/lib/logger";
 
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: perintah ini hanya untuk role OWNER." },
         { status: 403 }

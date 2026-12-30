@@ -31,12 +31,19 @@ enum BusinessRole {
 }
 
 enum UserRole {
+  DEVELOPER
   OWNER
   ADMIN
   APOTEKER
   TTK
   KASIR
   MANAJER
+}
+
+enum SubscriptionTokenStatus {
+  UNUSED
+  REDEEMED
+  REVOKED
 }
 
 enum StockTransactionType {
@@ -527,6 +534,28 @@ model ProductImage {
   updatedAt DateTime @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionToken {
+  id             String                  @id @default(cuid())
+  codeHash       String                  @unique
+  codePrefix     String
+  codeMasked     String
+  durationDays   Int                     @default(30)
+  status         SubscriptionTokenStatus @default(UNUSED)
+  notes          String?
+  createdById    String?
+  createdAt      DateTime                @default(now())
+  redeemedById   String?
+  redeemedByName String?
+  redeemedAt     DateTime?
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  revokedAt      DateTime?
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([redeemedAt])
 }
 
 model ProductBarcode {

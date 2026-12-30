@@ -8,7 +8,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { DEFAULT_WEBSTORE_SETTINGS, WebstoreSettings } from "@/lib/store-settings";
 import { logActivity } from "@/lib/logger";
 
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     const isApotikManager = session.businessAccesses.some(
       (a) => a.businessSlug === "apotik-tamansari" && (a.role === "OWNER" || a.role === "MANAGER")
     );
@@ -108,6 +109,8 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = settingsSchema.safeParse(rawBody);

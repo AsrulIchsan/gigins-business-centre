@@ -9,7 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ function canManageStorePhotos(
   session: NonNullable<Awaited<ReturnType<typeof getSessionFromRequest>>>,
   businessSlug: string
 ): boolean {
-  if (session.user.platformRole === "OWNER") return true;
+  if (isOwnerOrDevRole(session.user.platformRole)) return true;
   return session.businessAccesses.some(
     (a) => a.businessSlug === businessSlug && (a.role === "OWNER" || a.role === "MANAGER")
   );
@@ -244,6 +245,8 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const saved = await prisma.productImage.upsert({
       where: { productId: product.id },
@@ -322,6 +325,8 @@ export async function DELETE(request: NextRequest) {
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     await prisma.productImage.deleteMany({ where: { productId: product.id } });
 

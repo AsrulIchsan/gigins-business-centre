@@ -7,7 +7,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ExpenseCategory, ExpensePeriodType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -88,12 +89,14 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: beban operasional hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
@@ -138,12 +141,14 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: hanya OWNER yang dapat mencatat beban operasional." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = createExpenseSchema.safeParse(rawBody);
@@ -231,12 +236,14 @@ export async function PUT(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = updateExpenseSchema.safeParse(rawBody);
@@ -335,12 +342,14 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get("id") || "").trim();

@@ -18,7 +18,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
     redirect("/api/auth/logout");
   }
 
-  if (session.user.platformRole !== "OWNER") {
+  if (session.user.platformRole !== "OWNER" && session.user.platformRole !== "DEVELOPER") {
     const first = session.businessAccesses[0];
     if (first) {
       redirect(first.role === "KASIR" ? `/b/${first.businessSlug}/pos` : `/b/${first.businessSlug}/dashboard`);

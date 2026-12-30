@@ -9,7 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma, StockTransactionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness, hasPermission } from "@/lib/auth";
+import { getSessionFromRequest, canAccessBusiness, hasPermission, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -96,7 +97,9 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     if (!isOwner && !canAccessBusiness(session, businessSlug)) {
       return NextResponse.json(
@@ -306,7 +309,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = parsed.data;
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const business =
       (body.businessId ? await prisma.business.findUnique({ where: { id: body.businessId } }) : null) ||
@@ -508,7 +513,9 @@ export async function PUT(request: NextRequest) {
     }
 
     const { productId, newData, oldData = {}, reason = "" } = parsed.data;
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const product = await prisma.product.findUnique({
       where: { id: productId },

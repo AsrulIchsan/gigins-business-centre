@@ -6,8 +6,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
 import { logActivity, queryAuditLogsFromDb, ActivityModule, ActivityAction } from "@/lib/logger";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
     const managerSlugs = session.businessAccesses
       .filter((a) => a.role === "OWNER" || a.role === "MANAGER")
       .map((a) => a.businessSlug);
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest) {
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "all";

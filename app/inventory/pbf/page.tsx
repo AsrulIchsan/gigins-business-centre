@@ -67,7 +67,7 @@ interface PbfSupplier {
 export default function InventoryPbfPage() {
   const { activeBusiness } = useBusinessStore();
   const { user, isLoading: authLoading } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const slug = activeBusiness.slug || "apotik-tamansari";
 

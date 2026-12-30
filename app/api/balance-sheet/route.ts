@@ -10,7 +10,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest } from "@/lib/auth";
+import { getSessionFromRequest, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -102,12 +103,14 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: Neraca Keuangan hanya untuk role OWNER." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
@@ -341,12 +344,14 @@ export async function PUT(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (session.user.platformRole !== "OWNER") {
+    if (!isOwnerOrDevRole(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: hanya OWNER yang dapat mengatur saldo awal neraca." },
         { status: 403 }
       );
     }
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = openingBalanceSchema.safeParse(rawBody);

@@ -137,6 +137,7 @@ export default function MasterDataPage() {
   const isPharmacy = activeBusiness?.type === "PHARMACY";
   const canEdit =
     user?.role === "OWNER" ||
+    user?.role === "DEVELOPER" ||
     user?.role === "MANAJER" ||
     user?.role === "ADMIN" ||
     user?.role === "APOTEKER" ||

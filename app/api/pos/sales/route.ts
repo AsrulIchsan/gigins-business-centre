@@ -6,7 +6,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { StockTransactionType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { getSessionFromRequest, canAccessBusiness, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { logActivity } from "@/lib/logger";
 import type { PosSaleRecord } from "@/lib/pos-sales-data";
 
@@ -42,7 +43,9 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const businessSlug = searchParams.get("businessSlug") || "apotik-tamansari";
     const saleNumber = searchParams.get("saleNumber");
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     if (!isOwner && businessSlug !== "all" && !canAccessBusiness(session, businessSlug)) {
       return NextResponse.json(
@@ -282,8 +285,10 @@ export async function DELETE(request: NextRequest) {
         { status: 401 }
       );
     }
-    const isOwner = session.user.platformRole === "OWNER";
-    const allowedRoles = ["OWNER", "KASIR", "MANAGER", "MANAJER"];
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
+    const allowedRoles = ["DEVELOPER", "OWNER", "KASIR", "MANAGER", "MANAJER"];
     if (!allowedRoles.includes(session.user.platformRole)) {
       return NextResponse.json(
         { success: false, message: "Akses ditolak: Anda tidak memiliki izin menghapus riwayat transaksi." },

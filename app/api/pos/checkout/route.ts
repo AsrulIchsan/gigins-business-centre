@@ -13,7 +13,8 @@ import {
   SaleStatus,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { getSessionFromRequest, canAccessBusiness, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 import { allocateStockFIFO, executeFIFODeduction } from "@/lib/fifo";
 import { createSaleJournal } from "@/lib/accounting";
 import { logActivity } from "@/lib/logger";
@@ -92,7 +93,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
     const allowedBizIds = session.businessAccesses.map((a) => a.businessId);
 
     const sales = await prisma.sale.findMany({
@@ -165,7 +168,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = parsed.data;
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     // Resolve business
     const business =
@@ -551,7 +556,9 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = parsed.data;
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
 
     const existingSale = await prisma.sale.findUnique({
       where: { id: body.editSaleId },

@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
 
-    if (session?.user) {
+    if (session?.user && session.user.platformRole !== "DEVELOPER") {
       const ipAddress =
         request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
         request.headers.get("x-real-ip") ??

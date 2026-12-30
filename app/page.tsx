@@ -37,7 +37,7 @@ export default function DashboardPage() {
   const pathname = usePathname();
   const { activeBusiness, platformName } = useBusinessStore();
   const { user } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const activeCashierName = user?.name || "-";
   const bHref = (path: string) =>
     pathname?.startsWith("/b/") ? `/b/${activeBusiness.slug}${path}` : path;

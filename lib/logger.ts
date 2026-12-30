@@ -237,7 +237,9 @@ export async function queryAuditLogsFromDb(filters: {
     businessFilterIds = target ? [target.id] : [];
   }
 
-  const loginWhere: any = {};
+  const loginWhere: any = {
+    user: { role: { not: "DEVELOPER" } },
+  };
   if (businessFilterIds !== undefined) {
     loginWhere.businessId = { in: businessFilterIds };
   }
@@ -245,7 +247,9 @@ export async function queryAuditLogsFromDb(filters: {
     loginWhere.status = filters.status;
   }
 
-  const activityWhere: any = {};
+  const activityWhere: any = {
+    user: { role: { not: "DEVELOPER" } },
+  };
   if (businessFilterIds !== undefined) {
     activityWhere.businessId = { in: businessFilterIds };
   }
@@ -280,10 +284,32 @@ export async function queryAuditLogsFromDb(filters: {
             take: limit,
           })
         : Promise.resolve([]),
-      prisma.loginHistory.count({ where: businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {} }),
-      prisma.loginHistory.count({ where: { status: "SUCCESS", ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}) } }),
-      prisma.loginHistory.count({ where: { status: "FAILED", ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}) } }),
-      prisma.activityLog.count({ where: businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {} }),
+      prisma.loginHistory.count({
+        where: {
+          user: { role: { not: "DEVELOPER" } },
+          ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}),
+        },
+      }),
+      prisma.loginHistory.count({
+        where: {
+          status: "SUCCESS",
+          user: { role: { not: "DEVELOPER" } },
+          ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}),
+        },
+      }),
+      prisma.loginHistory.count({
+        where: {
+          status: "FAILED",
+          user: { role: { not: "DEVELOPER" } },
+          ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}),
+        },
+      }),
+      prisma.activityLog.count({
+        where: {
+          user: { role: { not: "DEVELOPER" } },
+          ...(businessFilterIds !== undefined ? { businessId: { in: businessFilterIds } } : {}),
+        },
+      }),
     ]);
 
   const search = (filters.search || "").trim().toLowerCase();

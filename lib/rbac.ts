@@ -27,8 +27,8 @@ export function requireBusinessAccess(
 ): BusinessAccess {
   if (!session) throw new Error("401: Silakan login terlebih dahulu");
 
-  // OWNER has access to all businesses
-  if (session.user.platformRole === "OWNER") {
+  // OWNER & DEVELOPER have access to all businesses
+  if (session.user.platformRole === "OWNER" || session.user.platformRole === "DEVELOPER") {
     const access = getBusinessAccess(session, businessSlug);
     if (!access) {
       throw new Error(`403: Bisnis '${businessSlug}' tidak ditemukan dalam akses Anda`);
@@ -48,14 +48,14 @@ export function requireBusinessAccess(
  */
 export function requireOwner(session: AuthSession | null): void {
   if (!session) throw new Error("401: Silakan login terlebih dahulu");
-  if (session.user.platformRole !== "OWNER") {
+  if (session.user.platformRole !== "OWNER" && session.user.platformRole !== "DEVELOPER") {
     throw new Error("403: Hanya Owner yang dapat mengakses fitur ini");
   }
 }
 
 /**
- * Returns true if the user is an OWNER.
+ * Returns true if the user is an OWNER or DEVELOPER.
  */
 export function isOwner(session: AuthSession | null): boolean {
-  return session?.user.platformRole === "OWNER";
+  return session?.user.platformRole === "OWNER" || session?.user.platformRole === "DEVELOPER";
 }

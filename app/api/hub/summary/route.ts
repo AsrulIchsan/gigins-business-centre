@@ -5,7 +5,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionFromRequest, canAccessBusiness } from "@/lib/auth";
+import { getSessionFromRequest, canAccessBusiness, isOwnerOrDevRole } from "@/lib/auth";
+import { checkSubscriptionBlock } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const isOwner = session.user.platformRole === "OWNER";
+    const isOwner = isOwnerOrDevRole(session.user.platformRole);
+    const subBlocked = await checkSubscriptionBlock(session);
+    if (subBlocked) return subBlocked;
     const { searchParams } = new URL(request.url);
     const filterSlug = searchParams.get("businessSlug") || "";
 
@@ -84,7 +87,7 @@ export async function GET(request: NextRequest) {
           prisma.userBusinessAccess.count({
             where: {
               businessId: biz.id,
-              user: { isActive: true },
+              user: { isActive: true, role: { not: "DEVELOPER" } },
             },
           }),
           prisma.activityLog.findFirst({
@@ -118,7 +121,7 @@ export async function GET(request: NextRequest) {
     );
 
     const totalUsers = isOwner
-      ? await prisma.user.count({ where: { isActive: true } })
+      ? await prisma.user.count({ where: { isActive: true, role: { not: "DEVELOPER" } } })
       : summaries.reduce((max, s) => Math.max(max, s.activeUsers), 0);
 
     return NextResponse.json({

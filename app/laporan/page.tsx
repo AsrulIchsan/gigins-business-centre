@@ -68,9 +68,10 @@ type TabType = "SALES" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_RECON" | "JOURN
 export default function LaporanAkuntansiPage() {
   const { activeBusiness } = useBusinessStore();
   const { user, isLoading: authLoading } = useAuth();
-  const isOwner = user?.role === "OWNER";
+  const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const canDeleteHistory =
     user?.role === "OWNER" ||
+    user?.role === "DEVELOPER" ||
     user?.role === "KASIR" ||
     user?.role === "MANAJER";
   const isPharmacy = activeBusiness?.type === "PHARMACY";

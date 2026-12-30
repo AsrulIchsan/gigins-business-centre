@@ -7,7 +7,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
+  role: "DEVELOPER" | "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
 }
 
 export interface BusinessAccessInfo {
@@ -81,6 +81,7 @@ export function useAuth() {
   }, [fetchSession]);
 
   const logout = useCallback(async () => {
+    const targetLogin = user?.role === "DEVELOPER" ? "/login-dev" : "/login";
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch (err) {
@@ -89,9 +90,9 @@ export function useAuth() {
       setUser(null);
       setBusinessAccesses([]);
       // Hard navigation to completely flush router cache and prevent 'Back' button restoring view
-      window.location.href = "/login";
+      window.location.href = targetLogin;
     }
-  }, []);
+  }, [user?.role]);
 
   return {
     user,

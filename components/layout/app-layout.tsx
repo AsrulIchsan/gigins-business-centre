@@ -18,9 +18,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const pathname = usePathname();
   const isPosPage = pathname === "/pos" || pathname.endsWith("/pos");
 
-  // Pada halaman login, portal hub, webstore publik, atau chat asisten obat publik, tampilkan tanpa Sidebar dan Header bawaan ERP staf
+  // Pada halaman login, login-dev, dev console, portal hub, webstore publik, atau chat asisten obat publik, tampilkan tanpa Sidebar dan Header bawaan ERP staf
   if (
     pathname.startsWith("/login") ||
+    pathname.startsWith("/dev") ||
     pathname.startsWith("/hub") ||
     pathname.startsWith("/store") ||
     pathname.startsWith("/webstore") ||
