@@ -412,9 +412,56 @@ export default function PosOrderHistory({
     return list;
   }, [posSales, onlineOrders, currentCashier]);
 
-  // Filtered orders
-  const filteredOrders = useMemo(() => {
+  // Orders filtered by selected Period (source for Summary Cards & Channel Counts)
+  const periodOrders = useMemo(() => {
+    if (dateFilter === "ALL") return unifiedOrders;
+    const now = new Date();
     return unifiedOrders.filter((ord) => {
+      const orderTime = new Date(ord.createdAt).getTime();
+      if (dateFilter === "TODAY") {
+        const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+        const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+        return orderTime >= startOfDay && orderTime <= endOfDay;
+      }
+      if (dateFilter === "WEEK") {
+        const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0).getTime();
+        return orderTime >= startOfWeek;
+      }
+      if (dateFilter === "MONTH") {
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+        return orderTime >= startOfMonth && orderTime <= endOfMonth;
+      }
+      if (dateFilter === "CUSTOM") {
+        if (customDateStart) {
+          const start = new Date(`${customDateStart}T00:00:00`).getTime();
+          if (orderTime < start) return false;
+        }
+        if (customDateEnd) {
+          const end = new Date(`${customDateEnd}T23:59:59.999`).getTime();
+          if (orderTime > end) return false;
+        }
+      }
+      return true;
+    });
+  }, [unifiedOrders, dateFilter, customDateStart, customDateEnd]);
+
+  const activePeriodLabel =
+    dateFilter === "ALL"
+      ? "Semua Waktu"
+      : dateFilter === "TODAY"
+      ? "Hari Ini"
+      : dateFilter === "WEEK"
+      ? "7 Hari Terakhir"
+      : dateFilter === "MONTH"
+      ? "Bulan Ini"
+      : customDateStart || customDateEnd
+      ? `${customDateStart || "..."} s/d ${customDateEnd || "..."}`
+      : "Rentang Kustom";
+
+  // Filtered orders (Channel + Status + Search within selected period)
+  const filteredOrders = useMemo(() => {
+    return periodOrders.filter((ord) => {
       // Channel filter
       if (channelFilter !== "ALL") {
         if (channelFilter === "POS" && ord.sourceType !== "POS") return false;
@@ -433,37 +480,6 @@ export default function PosOrderHistory({
         return false;
       }
 
-      // Date filter (Hari Ini, 7 Hari Terakhir, Bulan Ini, Custom)
-      if (dateFilter !== "ALL") {
-        const orderTime = new Date(ord.createdAt).getTime();
-        const now = new Date();
-
-        if (dateFilter === "TODAY") {
-          const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-          const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-          if (orderTime < startOfDay || orderTime > endOfDay) return false;
-        } else if (dateFilter === "WEEK") {
-          const startOfWeek = new Date(now);
-          startOfWeek.setDate(now.getDate() - 6);
-          startOfWeek.setHours(0, 0, 0, 0);
-          if (orderTime < startOfWeek.getTime()) return false;
-        } else if (dateFilter === "MONTH") {
-          const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
-          if (orderTime < startOfMonth) return false;
-        } else if (dateFilter === "CUSTOM") {
-          if (customDateStart) {
-            const start = new Date(customDateStart);
-            start.setHours(0, 0, 0, 0);
-            if (orderTime < start.getTime()) return false;
-          }
-          if (customDateEnd) {
-            const end = new Date(customDateEnd);
-            end.setHours(23, 59, 59, 999);
-            if (orderTime > end.getTime()) return false;
-          }
-        }
-      }
-
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -476,19 +492,19 @@ export default function PosOrderHistory({
 
       return true;
     });
-  }, [unifiedOrders, channelFilter, statusFilter, dateFilter, customDateStart, customDateEnd, searchQuery]);
+  }, [periodOrders, channelFilter, statusFilter, searchQuery]);
 
-  // Counts for tabs/badges
-  const countTotal = unifiedOrders.length;
-  const countPOS = unifiedOrders.filter((o) => o.sourceType === "POS").length;
-  const countInternal = unifiedOrders.filter((o) => o.channel === "WEBSTORE_INTERNAL").length;
-  const countKlikDokter = unifiedOrders.filter((o) => o.channel === "KLIKDOKTER").length;
-  const countMarketplace = unifiedOrders.filter((o) => o.channel === "MARKETPLACE").length;
+  // Counts for summary cards & channel tabs follow the selected period
+  const countTotal = periodOrders.length;
+  const countPOS = periodOrders.filter((o) => o.sourceType === "POS").length;
+  const countInternal = periodOrders.filter((o) => o.channel === "WEBSTORE_INTERNAL").length;
+  const countKlikDokter = periodOrders.filter((o) => o.channel === "KLIKDOKTER").length;
+  const countMarketplace = periodOrders.filter((o) => o.channel === "MARKETPLACE").length;
 
-  const countPendingOnline = unifiedOrders.filter(
+  const countPendingOnline = periodOrders.filter(
     (o) => o.sourceType === "ONLINE" && o.status === "PENDING"
   ).length;
-  const countProcessing = unifiedOrders.filter((o) => o.status === "PROCESSING").length;
+  const countProcessing = periodOrders.filter((o) => o.status === "PROCESSING").length;
 
   // Handle Online Order Status Update
   const handleUpdateOnlineStatus = async (order: UnifiedOrder, newStatus: string) => {
@@ -820,12 +836,110 @@ export default function PosOrderHistory({
           </div>
         </div>
 
-        {/* SUMMARY CARDS */}
+        {/* PERIOD FILTER BAR (Paling Atas — Mengatur Kartu Ringkasan, Tab Kanal & Daftar Transaksi) */}
+        <div className="flex items-center gap-1.5 flex-wrap bg-slate-50 p-2 rounded-lg border border-slate-200">
+          <span className="text-xs font-bold text-slate-700 whitespace-nowrap flex items-center gap-1 mr-1">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" /> Periode:
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setDateFilter("ALL")}
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              dateFilter === "ALL"
+                ? "bg-slate-800 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
+            }`}
+          >
+            Semua Waktu
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateFilter("TODAY")}
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              dateFilter === "TODAY"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
+            }`}
+          >
+            Hari Ini
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateFilter("WEEK")}
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              dateFilter === "WEEK"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
+            }`}
+          >
+            7 Hari Terakhir
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateFilter("MONTH")}
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              dateFilter === "MONTH"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
+            }`}
+          >
+            Bulan Ini
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateFilter("CUSTOM")}
+            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              dateFilter === "CUSTOM"
+                ? "bg-emerald-700 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
+            }`}
+          >
+            Pilih Tanggal...
+          </button>
+
+          {dateFilter === "CUSTOM" && (
+            <div className="flex items-center gap-1.5 flex-wrap ml-1 bg-white p-1 rounded-lg border border-slate-300">
+              <input
+                type="date"
+                value={customDateStart}
+                onChange={(e) => setCustomDateStart(e.target.value)}
+                className="h-7 text-xs rounded border border-slate-300 bg-white px-2 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+              <span className="text-xs text-slate-400">s/d</span>
+              <input
+                type="date"
+                value={customDateEnd}
+                onChange={(e) => setCustomDateEnd(e.target.value)}
+                className="h-7 text-xs rounded border border-slate-300 bg-white px-2 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+              {(customDateStart || customDateEnd) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomDateStart("");
+                    setCustomDateEnd("");
+                  }}
+                  className="text-[11px] text-slate-400 hover:text-slate-600 px-1"
+                  title="Reset rentang tanggal"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* SUMMARY CARDS (Mengikuti Periode Terpilih) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
           <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Total Semua Transaksi</span>
             <span className="text-lg font-black text-slate-800 font-mono">{countTotal}</span>
-            <span className="text-[10px] text-slate-400 block">Riwayat terdata</span>
+            <span className="text-[10px] text-slate-400 block">{activePeriodLabel}</span>
           </div>
 
           <div className="p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200">
@@ -930,98 +1044,6 @@ export default function PosOrderHistory({
               {countMarketplace}
             </span>
           </button>
-        </div>
-
-        {/* Date Filter Row (Hari Ini / Minggu Ini / Bulan Ini / Custom Tanggal) */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-100">
-          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap flex items-center gap-1 mr-1">
-            <Calendar className="w-3.5 h-3.5 text-emerald-600" /> Periode:
-          </span>
-
-          <button
-            onClick={() => setDateFilter("ALL")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              dateFilter === "ALL"
-                ? "bg-slate-800 text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            Semua Waktu
-          </button>
-
-          <button
-            onClick={() => setDateFilter("TODAY")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              dateFilter === "TODAY"
-                ? "bg-emerald-700 text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            Hari Ini
-          </button>
-
-          <button
-            onClick={() => setDateFilter("WEEK")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              dateFilter === "WEEK"
-                ? "bg-emerald-700 text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            7 Hari Terakhir
-          </button>
-
-          <button
-            onClick={() => setDateFilter("MONTH")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              dateFilter === "MONTH"
-                ? "bg-emerald-700 text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            Bulan Ini
-          </button>
-
-          <button
-            onClick={() => setDateFilter("CUSTOM")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              dateFilter === "CUSTOM"
-                ? "bg-emerald-700 text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            Pilih Tanggal...
-          </button>
-
-          {dateFilter === "CUSTOM" && (
-            <div className="flex items-center gap-1.5 flex-wrap ml-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
-              <input
-                type="date"
-                value={customDateStart}
-                onChange={(e) => setCustomDateStart(e.target.value)}
-                className="h-7 text-xs rounded border border-slate-300 bg-white px-2 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-              <span className="text-xs text-slate-400">s/d</span>
-              <input
-                type="date"
-                value={customDateEnd}
-                onChange={(e) => setCustomDateEnd(e.target.value)}
-                className="h-7 text-xs rounded border border-slate-300 bg-white px-2 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              />
-              {(customDateStart || customDateEnd) && (
-                <button
-                  onClick={() => {
-                    setCustomDateStart("");
-                    setCustomDateEnd("");
-                  }}
-                  className="text-[11px] text-slate-400 hover:text-slate-600 px-1"
-                  title="Reset rentang tanggal"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Status Filter & Search Input */}
