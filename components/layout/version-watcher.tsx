@@ -30,10 +30,12 @@ function isChunkLoadErrorMessage(msg: string): boolean {
  */
 export function VersionWatcher() {
   const initialVersionRef = useRef<string | null>(null);
+  const initialForceNonceRef = useRef<string | null>(null);
   const hasReloadedRef = useRef(false);
   const reloadTimerRef = useRef<number | null>(null);
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [isForcedReload, setIsForcedReload] = useState(false);
   const [posBusy, setPosBusy] = useState(false);
 
   const triggerReload = useCallback(() => {
@@ -69,10 +71,24 @@ export function VersionWatcher() {
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         const serverVersion = typeof data?.version === "string" ? data.version.trim() : "";
+        const serverForceNonce =
+          typeof data?.forceReloadNonce === "string" ? data.forceReloadNonce : "0";
         if (!active || !serverVersion) return;
 
         if (!initialVersionRef.current) {
           initialVersionRef.current = serverVersion;
+          initialForceNonceRef.current = serverForceNonce;
+          return;
+        }
+
+        // Manual OWNER force-refresh command: reload immediately even if POS has items
+        if (
+          initialForceNonceRef.current !== null &&
+          serverForceNonce !== initialForceNonceRef.current
+        ) {
+          setIsForcedReload(true);
+          setUpdateAvailable(true);
+          triggerReload();
           return;
         }
 
@@ -101,7 +117,7 @@ export function VersionWatcher() {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
     };
-  }, []);
+  }, [triggerReload]);
 
   // Auto-reload when updateAvailable && NOT busy in POS
   useEffect(() => {
@@ -179,7 +195,12 @@ export function VersionWatcher() {
       <div className="flex items-center gap-2 min-w-0">
         <RefreshCw className="h-4 w-4 text-emerald-400 animate-spin shrink-0" />
         <span className="leading-snug">
-          {posBusy ? (
+          {isForcedReload ? (
+            <>
+              <strong className="text-emerald-300">Perintah refresh server.</strong>{" "}
+              Memuat ulang sesi...
+            </>
+          ) : posBusy ? (
             <>
               <strong className="text-emerald-300">Versi baru tersedia.</strong>{" "}
               Otomatis refresh setelah transaksi selesai.

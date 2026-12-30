@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth";
 import { logLogin, logActivity } from "@/lib/logger";
 import { findDbUserByIdentifier, mapDbUserToBusinessAccesses } from "@/lib/user-storage";
+import { getSessionControlState } from "@/lib/session-control";
 
 export const dynamic = "force-dynamic";
 
@@ -141,7 +142,8 @@ export async function POST(request: NextRequest) {
       ipAddress,
     }).catch(() => {});
 
-    // 5. Bangun JWT session token
+    // 5. Bangun JWT session token dengan sessionEpoch aktif
+    const { epoch: activeSessionEpoch } = await getSessionControlState();
     const tokenPayload: TokenPayload = {
       userId: dbUser.id,
       email: dbUser.email,
@@ -149,6 +151,7 @@ export async function POST(request: NextRequest) {
       platformRole: dbUser.role as TokenPayload["platformRole"],
       isActive: dbUser.isActive,
       businessAccesses,
+      sessionEpoch: activeSessionEpoch,
     };
 
     const sessionToken = await signSessionToken(tokenPayload);

@@ -55,6 +55,7 @@ export interface TokenPayload {
   platformRole: "OWNER" | "ADMIN" | "APOTEKER" | "TTK" | "KASIR" | "MANAJER";
   isActive: boolean;
   businessAccesses: BusinessAccess[];
+  sessionEpoch?: number;
 }
 
 // ─── JWT Configuration (Fail-Closed — NO Hardcoded Fallback Secret) ──────────
@@ -210,6 +211,12 @@ export async function getSession(): Promise<AuthSession | null> {
     const payload = await verifySessionToken(token);
     if (!payload || !payload.isActive) return null;
 
+    // Verify global session epoch so OWNER can revoke all active sessions immediately
+    const { getSessionControlState } = await import("./session-control");
+    const { epoch } = await getSessionControlState();
+    const tokenEpoch = typeof payload.sessionEpoch === "number" ? payload.sessionEpoch : 0;
+    if (tokenEpoch < epoch) return null;
+
     return payloadToSession(payload);
   } catch (err: any) {
     if (err?.digest === "DYNAMIC_SERVER_USAGE") {
@@ -240,6 +247,12 @@ export async function getSessionFromRequest(
   if (!token) return null;
   const payload = await verifySessionToken(token);
   if (!payload || !payload.isActive) return null;
+
+  // Verify global session epoch so OWNER can revoke all active sessions immediately
+  const { getSessionControlState } = await import("./session-control");
+  const { epoch } = await getSessionControlState();
+  const tokenEpoch = typeof payload.sessionEpoch === "number" ? payload.sessionEpoch : 0;
+  if (tokenEpoch < epoch) return null;
 
   return payloadToSession(payload);
 }

@@ -11,7 +11,7 @@ import Link from "next/link";
 import {
   Building2, Pill, Gamepad2, Package, TrendingUp, Users, ShoppingCart,
   Clock, AlertCircle, CheckCircle2, XCircle, ArrowRight,
-  BarChart3, Shield, LogOut, Settings, Eye, KeyRound, History
+  BarChart3, Shield, LogOut, Settings, Eye, KeyRound, History, RefreshCw
 } from "lucide-react";
 import { HubHeader } from "@/components/hub/hub-header";
 import { useAuth } from "@/lib/use-auth";
@@ -79,6 +79,32 @@ export default function HubPage() {
   });
   const [loginHistory, setLoginHistory] = useState<Array<{ id: string; user: string; business: string; ip: string; device: string; status: string; time: string }>>([]);
   const [activityLog, setActivityLog] = useState<Array<{ id: string; user: string; business: string; module: string; action: string; desc: string; time: string }>>([]);
+  const [isRevokingSessions, setIsRevokingSessions] = useState(false);
+
+  const handleForceRefreshAllSessions = async () => {
+    if (
+      !confirm(
+        "Putus paksa SEMUA sesi login aktif di seluruh perangkat dan kirim perintah refresh otomatis?\n\nSemua akun (termasuk Anda) akan otomatis keluar dan wajib login ulang."
+      )
+    ) {
+      return;
+    }
+    setIsRevokingSessions(true);
+    try {
+      const res = await fetch("/api/admin/sessions/revoke-all", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(data?.message || "Gagal memutus paksa semua sesi.");
+        return;
+      }
+      alert(data.message || "Semua sesi berhasil diputus. Mengalihkan ke halaman login...");
+      window.location.href = "/login";
+    } catch {
+      alert("Terjadi kesalahan saat mengirim perintah refresh server.");
+    } finally {
+      setIsRevokingSessions(false);
+    }
+  };
 
   useEffect(() => {
     async function loadHubData() {
@@ -153,9 +179,21 @@ export default function HubPage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Welcome */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-gray-900">Selamat datang, {user?.name || "Gigin"} 👋</h2>
-          <p className="text-gray-500 mt-1">Kelola semua unit bisnis Anda dari sini.</p>
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900">Selamat datang, {user?.name || "Gigin"} 👋</h2>
+            <p className="text-gray-500 mt-1">Kelola semua unit bisnis Anda dari sini.</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleForceRefreshAllSessions}
+            disabled={isRevokingSessions}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60 self-start sm:self-center"
+            title="Putus semua sesi login aktif dan paksa refresh seluruh tab terbuka"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRevokingSessions ? "animate-spin" : ""}`} />
+            <span>{isRevokingSessions ? "Memproses..." : "Paksa Refresh Semua Sesi"}</span>
+          </button>
         </div>
 
         {/* Business Cards */}

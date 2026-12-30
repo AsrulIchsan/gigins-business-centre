@@ -54,6 +54,19 @@ export function useAuth() {
         }
       } else {
         setUser(null);
+        if (typeof window !== "undefined" && res.status === 401) {
+          const p = window.location.pathname || "";
+          const isPublic =
+            p.startsWith("/login") ||
+            p.startsWith("/store") ||
+            p.startsWith("/webstore") ||
+            p.endsWith("/tanya-asisten-ai");
+          if (!isPublic) {
+            fetch("/api/auth/logout", { method: "POST" }).catch(() => {}).finally(() => {
+              window.location.href = "/login";
+            });
+          }
+        }
       }
     } catch (err) {
       // If offline/error, maintain cookie user if available
