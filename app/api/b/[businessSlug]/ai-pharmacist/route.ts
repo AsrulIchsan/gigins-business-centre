@@ -337,9 +337,8 @@ Berikan saran ramah kasual dan rekomendasi obat yang cocok dari stok Apotik Tama
     // 7. Call Gemini API with verified models
     const ai = new GoogleGenAI({ apiKey: geminiApiKey });
     const candidateModels = [
-      "gemini-2.5-flash",
-      "gemini-2.0-flash",
-      "gemini-2.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
     ];
 
     let rawText = "";
