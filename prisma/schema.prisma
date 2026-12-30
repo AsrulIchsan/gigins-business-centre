@@ -498,6 +498,7 @@ model Product {
   category      ProductCategory  @relation(fields: [categoryId], references: [id])
   supplier      Supplier?        @relation(fields: [supplierId], references: [id])
   barcodes      ProductBarcode[]
+  image         ProductImage?
   productUnits  ProductUnit[]
   priceHistories PriceHistory[]
   productBatches ProductBatch[]
@@ -517,6 +518,15 @@ model Product {
   @@index([supplierId])
   @@index([isActive])
   @@index([isConsignment])
+}
+
+model ProductImage {
+  productId String   @id
+  dataUrl   String   @db.Text
+  sizeBytes Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
 model ProductBarcode {

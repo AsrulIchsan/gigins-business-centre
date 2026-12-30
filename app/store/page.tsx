@@ -294,11 +294,20 @@ export default function StoreHomePage() {
                           </span>
                         </div>
 
-                        {/* Icon Banner */}
-                        <div className="h-24 rounded-xl bg-gradient-to-tr from-slate-50 to-emerald-50/60 border border-slate-100 flex items-center justify-center relative overflow-hidden group-hover:scale-[1.02] transition-transform">
-                          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-emerald-100 flex items-center justify-center text-emerald-600">
-                            <Pill className="h-6 w-6 rotate-45" />
-                          </div>
+                        {/* Product Photo or Icon Fallback */}
+                        <div className="h-32 sm:h-36 rounded-xl bg-gradient-to-tr from-slate-50 to-emerald-50/60 border border-slate-100 flex items-center justify-center relative overflow-hidden group-hover:scale-[1.02] transition-transform">
+                          {prod.imageUrl ? (
+                            <img
+                              src={prod.imageUrl}
+                              alt={prod.name}
+                              loading="lazy"
+                              className="w-full h-full object-contain bg-white"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-2xl bg-white shadow-sm border border-emerald-100 flex items-center justify-center text-emerald-600">
+                              <Pill className="h-6 w-6 rotate-45" />
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -415,6 +424,15 @@ export default function StoreHomePage() {
             </DialogHeader>
 
             <div className="space-y-3.5 text-xs text-slate-700">
+              {selectedProductForModal.imageUrl && (
+                <div className="h-48 sm:h-56 w-full rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden p-2">
+                  <img
+                    src={selectedProductForModal.imageUrl}
+                    alt={selectedProductForModal.name}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+              )}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="font-bold text-slate-800 block mb-1">
                   Khasiat & Indikasi Medis:

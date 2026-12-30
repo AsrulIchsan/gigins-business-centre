@@ -70,3 +70,14 @@ export async function compressInvoiceImage(
 
   return { dataUrl: bestDataUrl, sizeBytes: bestBytes, originalBytes };
 }
+
+/**
+ * Client-side compression for product catalog photos (Webstore).
+ * Targets <= 850 KB JPEG (strictly < 1 MB) with max dimension 1024px for crisp fast loading.
+ */
+export async function compressProductImage(
+  file: File,
+  maxBytes = 850 * 1024
+): Promise<{ dataUrl: string; sizeBytes: number; originalBytes: number }> {
+  return compressInvoiceImage(file, maxBytes);
+}

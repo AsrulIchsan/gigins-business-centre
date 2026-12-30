@@ -18,6 +18,7 @@ import {
   MapPin,
   Check,
   X,
+  ArrowUpDown,
 } from "lucide-react";
 import { MockProduct, MockBatch } from "@/lib/mock-data";
 import { useBusinessStore } from "@/lib/business-store";
@@ -113,6 +114,22 @@ function getCompactExpBadge(expiredDate: string) {
   return { text: "Aman", cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" };
 }
 
+type MasterSortOption =
+  | "NAME_ASC"
+  | "NAME_DESC"
+  | "SELL_DESC"
+  | "SELL_ASC"
+  | "HPP_DESC"
+  | "HPP_ASC"
+  | "PROFIT_RP_DESC"
+  | "PROFIT_RP_ASC"
+  | "PROFIT_PCT_DESC"
+  | "PROFIT_PCT_ASC"
+  | "STOCK_DESC"
+  | "STOCK_ASC"
+  | "EXP_ASC"
+  | "LOC_ASC";
+
 export default function MasterDataPage() {
   const { activeBusiness } = useBusinessStore();
   const { user } = useAuth();
@@ -130,6 +147,7 @@ export default function MasterDataPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState<MasterSortOption>("NAME_ASC");
   const [stockFilter, setStockFilter] = useState<"ALL" | "LOW" | "NEG" | "EXP90">("ALL");
   const [visibleCount, setVisibleCount] = useState(100);
 
@@ -191,7 +209,7 @@ export default function MasterDataPage() {
 
   useEffect(() => {
     setVisibleCount(100);
-  }, [search, categoryFilter, stockFilter]);
+  }, [search, categoryFilter, sortBy, stockFilter]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -212,7 +230,7 @@ export default function MasterDataPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (categoryFilter !== "ALL" && p.category !== categoryFilter) return false;
       if (stockFilter === "LOW" && p.totalStock > p.minStock) return false;
       if (stockFilter === "NEG" && p.totalStock >= 0) return false;
@@ -232,7 +250,65 @@ export default function MasterDataPage() {
       }
       return true;
     });
-  }, [products, search, categoryFilter, stockFilter]);
+
+    const getBuy = (p: MockProduct) => Number(p.units[0]?.buyPrice || 0);
+    const getSell = (p: MockProduct) => Number(p.units[0]?.sellPrice || 0);
+    const getProfitRp = (p: MockProduct) => getSell(p) - getBuy(p);
+    const getProfitPct = (p: MockProduct) => {
+      const b = getBuy(p);
+      return b > 0 ? calculateMarginPercentage(b, getSell(p)) : -Infinity;
+    };
+    const getExpMs = (p: MockProduct) => {
+      const primary = getPrimaryBatch(p);
+      if (!primary?.expiredDate) return Infinity;
+      const ms = new Date(primary.expiredDate).getTime();
+      return isNaN(ms) ? Infinity : ms;
+    };
+    const tieBreak = (a: MockProduct, b: MockProduct) => a.name.localeCompare(b.name, "id");
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case "NAME_DESC":
+          return b.name.localeCompare(a.name, "id");
+        case "SELL_DESC":
+          return getSell(b) - getSell(a) || tieBreak(a, b);
+        case "SELL_ASC":
+          return getSell(a) - getSell(b) || tieBreak(a, b);
+        case "HPP_DESC":
+          return getBuy(b) - getBuy(a) || tieBreak(a, b);
+        case "HPP_ASC":
+          return getBuy(a) - getBuy(b) || tieBreak(a, b);
+        case "PROFIT_RP_DESC":
+          return getProfitRp(b) - getProfitRp(a) || tieBreak(a, b);
+        case "PROFIT_RP_ASC":
+          return getProfitRp(a) - getProfitRp(b) || tieBreak(a, b);
+        case "PROFIT_PCT_DESC":
+          return getProfitPct(b) - getProfitPct(a) || tieBreak(a, b);
+        case "PROFIT_PCT_ASC": {
+          const pa = getBuy(a) > 0 ? calculateMarginPercentage(getBuy(a), getSell(a)) : Infinity;
+          const pb = getBuy(b) > 0 ? calculateMarginPercentage(getBuy(b), getSell(b)) : Infinity;
+          return pa - pb || tieBreak(a, b);
+        }
+        case "STOCK_DESC":
+          return Number(b.totalStock) - Number(a.totalStock) || tieBreak(a, b);
+        case "STOCK_ASC":
+          return Number(a.totalStock) - Number(b.totalStock) || tieBreak(a, b);
+        case "EXP_ASC":
+          return getExpMs(a) - getExpMs(b) || tieBreak(a, b);
+        case "LOC_ASC": {
+          const la = (a.location || "").trim();
+          const lb = (b.location || "").trim();
+          if (!la && !lb) return tieBreak(a, b);
+          if (!la) return 1;
+          if (!lb) return -1;
+          return la.localeCompare(lb, "id") || tieBreak(a, b);
+        }
+        case "NAME_ASC":
+        default:
+          return tieBreak(a, b);
+      }
+    });
+  }, [products, search, categoryFilter, sortBy, stockFilter]);
 
   const visibleRows = filtered.slice(0, visibleCount);
 
@@ -625,6 +701,30 @@ export default function MasterDataPage() {
             </option>
           ))}
         </select>
+        <div className="relative flex items-center">
+          <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 pointer-events-none absolute left-2.5" />
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as MasterSortOption)}
+            aria-label="Urutkan produk"
+            className="h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 w-full sm:w-auto"
+          >
+            <option value="NAME_ASC">Urutkan: Nama (A → Z)</option>
+            <option value="NAME_DESC">Urutkan: Nama (Z → A)</option>
+            <option value="SELL_DESC">Harga Jual: Tertinggi</option>
+            <option value="SELL_ASC">Harga Jual: Terendah</option>
+            {canViewHpp && <option value="HPP_DESC">HPP: Tertinggi</option>}
+            {canViewHpp && <option value="HPP_ASC">HPP: Terendah</option>}
+            {canViewHpp && <option value="PROFIT_RP_DESC">Keuntungan (Rp): Tertinggi</option>}
+            {canViewHpp && <option value="PROFIT_RP_ASC">Keuntungan (Rp): Terendah</option>}
+            {canViewHpp && <option value="PROFIT_PCT_DESC">Margin (%): Tertinggi</option>}
+            {canViewHpp && <option value="PROFIT_PCT_ASC">Margin (%): Terendah</option>}
+            <option value="STOCK_DESC">Stok: Terbanyak</option>
+            <option value="STOCK_ASC">Stok: Terdikit</option>
+            <option value="EXP_ASC">Expired: Terdekat</option>
+            <option value="LOC_ASC">Lokasi Rak: A → Z</option>
+          </select>
+        </div>
         <div className="flex flex-wrap gap-1">
           {[
             { key: "ALL", label: "Semua" },

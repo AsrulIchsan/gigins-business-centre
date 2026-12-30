@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuth } from "@/lib/use-auth";
+import { WebstoreProductPhotos } from "@/components/store/webstore-product-photos";
 
 export default function WebstoreSettingsPage() {
   const { user } = useAuth();
@@ -42,7 +43,7 @@ export default function WebstoreSettingsPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
-  const [activeTab, setActiveTab] = useState<"SHIPPING" | "PAYMENT" | "CONTACT" | "BANNER">("SHIPPING");
+  const [activeTab, setActiveTab] = useState<"SHIPPING" | "PAYMENT" | "PHOTOS" | "CONTACT" | "BANNER">("SHIPPING");
 
   // Load from API on mount
   useEffect(() => {
@@ -171,6 +172,7 @@ export default function WebstoreSettingsPage() {
         {[
           { key: "SHIPPING", label: "Ongkir & Kurir Pengantaran", icon: Truck },
           { key: "PAYMENT", label: "Metode Pembayaran & QRIS", icon: QrCode },
+          { key: "PHOTOS", label: "Foto Produk Webstore", icon: ImageIcon },
           { key: "CONTACT", label: "WhatsApp & Jam Apotek", icon: Phone },
           { key: "BANNER", label: "Banner & Status Toko", icon: Sparkles },
         ].map((t) => {
@@ -573,6 +575,11 @@ export default function WebstoreSettingsPage() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* TAB: FOTO PRODUK WEBSTORE */}
+      {activeTab === "PHOTOS" && (
+        <WebstoreProductPhotos businessSlug="apotik-tamansari" />
       )}
 
       {/* TAB 3: WHATSAPP & OPERASIONAL */}

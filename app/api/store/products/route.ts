@@ -81,6 +81,8 @@ export async function GET(request: NextRequest) {
         unitName: string;
         sellPrice: number;
         totalStock: number;
+        hasImage: boolean;
+        imageUpdatedAtMs: number | null;
       }>
     >(Prisma.sql`
       SELECT
@@ -91,9 +93,16 @@ export async function GET(request: NextRequest) {
         bc.barcode,
         COALESCE(pu.unit_name, 'Pcs') AS "unitName",
         COALESCE(pu.sell_price, 0)::float8 AS "sellPrice",
-        COALESCE(stk.total_qty, 0)::float8 AS "totalStock"
+        COALESCE(stk.total_qty, 0)::float8 AS "totalStock",
+        (pi."productId" IS NOT NULL) AS "hasImage",
+        CASE
+          WHEN pi."updatedAt" IS NOT NULL
+          THEN (EXTRACT(EPOCH FROM pi."updatedAt") * 1000)::float8
+          ELSE NULL
+        END AS "imageUpdatedAtMs"
       FROM "Product" p
       LEFT JOIN "ProductCategory" c ON c.id = p."categoryId"
+      LEFT JOIN "ProductImage" pi ON pi."productId" = p.id
       LEFT JOIN LATERAL (
         SELECT barcode FROM "ProductBarcode" WHERE "productId" = p.id LIMIT 1
       ) bc ON true
@@ -138,6 +147,9 @@ export async function GET(request: NextRequest) {
           : "Tersedia langsung di Apotik Tamansari. Hubungi apoteker via WhatsApp untuk info aturan pakai.",
         dosage: "Ikuti petunjuk pada kemasan atau sesuai anjuran dokter/apoteker Apotik Tamansari.",
         bpom: r.barcode ? `SKU: ${r.barcode}` : "-",
+        imageUrl: r.hasImage
+          ? `/api/store/product-image/${r.id}?v=${Math.floor(Number(r.imageUpdatedAtMs || 0))}`
+          : null,
         rating: 0,
         soldCount: 0,
         colorTheme: isRx ? "rose" : "emerald",

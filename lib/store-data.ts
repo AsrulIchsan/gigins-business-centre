@@ -17,6 +17,7 @@ export interface StoreProduct {
   dosage: string;
   sideEffects?: string;
   bpom: string;
+  imageUrl?: string | null;
   rating: number;
   soldCount: number;
   colorTheme: string;
