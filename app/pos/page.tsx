@@ -399,6 +399,8 @@ export default function PosPage() {
   // Products from Master Data Store (hydrated from Neon Postgres)
   const productList = products && products.length > 0 ? products : INITIAL_PRODUCTS;
   const [visibleCatalogCount, setVisibleCatalogCount] = useState(60);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const searchResultRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   // Filter products by search (scans all 2,200+ items instantaneously in memory)
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -415,7 +417,17 @@ export default function PosPage() {
 
   useEffect(() => {
     setVisibleCatalogCount(60);
+    setHighlightedIndex(0);
+    searchResultRefs.current = [];
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (normalizedQuery.length === 0) return;
+    const el = searchResultRefs.current[highlightedIndex];
+    if (el) {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [highlightedIndex, normalizedQuery]);
 
   // ─── OWNER NEW DRUG MODAL STATE & HANDLERS ───────────────────────────────
   const [isAddDrugModalOpen, setIsAddDrugModalOpen] = useState(false);
@@ -876,13 +888,47 @@ export default function PosPage() {
   };
 
   const handleBarcodeSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (normalizedQuery.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (visibleProducts.length === 0) return;
+      if (
+        highlightedIndex >= visibleProducts.length - 1 &&
+        filteredProducts.length > visibleCatalogCount
+      ) {
+        setVisibleCatalogCount((c) => c + 60);
+        setHighlightedIndex(highlightedIndex + 1);
+      } else {
+        setHighlightedIndex((prev) =>
+          Math.min(prev + 1, visibleProducts.length - 1)
+        );
+      }
+      return;
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (visibleProducts.length === 0) return;
+      setHighlightedIndex((prev) => Math.max(prev - 1, 0));
+      return;
+    }
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setSearchQuery("");
+      setHighlightedIndex(0);
+      return;
+    }
+
     if (e.key === "Enter") {
       e.preventDefault();
-      if (filteredProducts.length > 0) {
-        const firstProd = filteredProducts[0];
-        const firstUnit = getUnitsForProduct(firstProd)[0];
-        addToCart(firstProd, firstUnit);
+      const targetProd = visibleProducts[highlightedIndex] || filteredProducts[0];
+      if (targetProd) {
+        const firstUnit = getUnitsForProduct(targetProd)[0];
+        addToCart(targetProd, firstUnit);
         setSearchQuery("");
+        setHighlightedIndex(0);
         searchInputRef.current?.focus();
       }
     }
@@ -1307,7 +1353,9 @@ export default function PosPage() {
                 <span>
                   Hasil pencarian untuk &ldquo;<strong className="text-slate-800">{searchQuery}</strong>&rdquo; ({filteredProducts.length} produk)
                 </span>
-                <span className="text-[10px] text-slate-400">Klik produk untuk langsung tambah ke keranjang</span>
+                <span className="text-[10px] text-slate-400">
+                  ↑↓ Pilih &bull; Enter Tambah &bull; Esc Tutup
+                </span>
               </div>
 
               {filteredProducts.length === 0 ? (
@@ -1316,12 +1364,21 @@ export default function PosPage() {
                 </div>
               ) : (
                 <>
-                  {visibleProducts.map((product) => {
+                  {visibleProducts.map((product, idx) => {
                     const productUnits = getUnitsForProduct(product);
+                    const isHighlighted = idx === highlightedIndex;
                     return (
                       <div
                         key={product.id}
-                        className="p-2.5 sm:p-3 hover:bg-emerald-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        ref={(el) => {
+                          searchResultRefs.current[idx] = el;
+                        }}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                        className={`p-2.5 sm:p-3 scroll-mt-9 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                          isHighlighted
+                            ? "bg-emerald-100/90 ring-2 ring-inset ring-emerald-500"
+                            : "hover:bg-emerald-50/70"
+                        }`}
                       >
                         <button
                           type="button"
