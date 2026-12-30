@@ -10,6 +10,7 @@ export interface PosSaleItem {
   unitName?: string;
   qty: number;
   sellPrice: number;
+  costPrice?: number;
   subtotal: number;
   batchNumber?: string;
   isCompounding?: boolean;
@@ -40,6 +41,7 @@ export interface PosSaleRecord {
   embalaseFee?: number;
   discountAmount?: number;
   totalAmount: number;
+  totalCOGS?: number;
   paymentMethod: string;
   paymentNote?: string;
   cashGiven: number;

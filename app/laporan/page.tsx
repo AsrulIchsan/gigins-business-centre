@@ -33,11 +33,22 @@ import {
   Trash2,
   ShieldAlert,
   Loader2,
+  Pencil,
+  Save,
 } from "lucide-react";
 import { useBusinessStore } from "@/lib/business-store";
 import { useAuth } from "@/lib/use-auth";
 import { formatRupiah, formatDateIndo } from "@/lib/utils";
 import { PosSaleRecord } from "@/lib/pos-sales-data";
+import {
+  OperatingExpenseRecord,
+  ExpenseCategory,
+  ExpensePeriodType,
+  EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_META,
+  allocateExpensesForRange,
+  toLocalDateString,
+} from "@/lib/operating-expense";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -66,8 +77,21 @@ export default function LaporanAkuntansiPage() {
 
   // Data State
   const [sales, setSales] = useState<PosSaleRecord[]>([]);
+  const [expenses, setExpenses] = useState<OperatingExpenseRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Operating Expense Form Modal State (DAILY & MONTHLY)
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<OperatingExpenseRecord | null>(null);
+  const [expPeriodType, setExpPeriodType] = useState<ExpensePeriodType>("MONTHLY");
+  const [expCategory, setExpCategory] = useState<ExpenseCategory>("GAJI");
+  const [expTitle, setExpTitle] = useState("");
+  const [expAmount, setExpAmount] = useState<string>("");
+  const [expDate, setExpDate] = useState<string>(() => toLocalDateString(new Date()));
+  const [expMonth, setExpMonth] = useState<string>(() => toLocalDateString(new Date()).slice(0, 7));
+  const [expNotes, setExpNotes] = useState("");
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
 
   // Period & Filter State
   const [period, setPeriod] = useState<PeriodType>("TODAY");
@@ -75,11 +99,10 @@ export default function LaporanAkuntansiPage() {
   const [selectedCashier, setSelectedCashier] = useState<string>("ALL");
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>("ALL");
 
-  // Custom Date range state (default to current month)
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const firstDayOfMonthStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
+  // Custom Date range state (local calendar safe)
+  const nowRef = new Date();
+  const todayStr = toLocalDateString(nowRef);
+  const firstDayOfMonthStr = toLocalDateString(new Date(nowRef.getFullYear(), nowRef.getMonth(), 1));
   const [customStartDate, setCustomStartDate] = useState(firstDayOfMonthStr);
   const [customEndDate, setCustomEndDate] = useState(todayStr);
 
@@ -91,21 +114,142 @@ export default function LaporanAkuntansiPage() {
   const [openingCashInput, setOpeningCashInput] = useState<number>(300000);
   const [reconcileSuccess, setReconcileSuccess] = useState(false);
 
-  // Fetch sales from API
+  // Fetch expenses from API
+  const fetchExpensesData = async () => {
+    try {
+      const res = await fetch(
+        `/api/expenses?businessSlug=${encodeURIComponent(activeBusiness?.slug || "apotik-tamansari")}&_t=${Date.now()}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.expenses)) {
+          setExpenses(json.expenses);
+        }
+      }
+    } catch (err) {
+      console.warn("Gagal mengambil data beban operasional:", err);
+    }
+  };
+
+  // Fetch sales & expenses from API
   const fetchSalesData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/pos/sales?businessSlug=${activeBusiness?.slug || "apotik-tamansari"}&_t=${Date.now()}`);
-      if (res.ok) {
-        const json = await res.json();
+      const slug = encodeURIComponent(activeBusiness?.slug || "apotik-tamansari");
+      const [salesRes, expRes] = await Promise.all([
+        fetch(`/api/pos/sales?businessSlug=${slug}&_t=${Date.now()}`, { cache: "no-store" }),
+        fetch(`/api/expenses?businessSlug=${slug}&_t=${Date.now()}`, { cache: "no-store" }),
+      ]);
+      if (salesRes.ok) {
+        const json = await salesRes.json();
         if (json.sales && Array.isArray(json.sales)) {
           setSales(json.sales);
         }
       }
+      if (expRes.ok) {
+        const expJson = await expRes.json();
+        if (expJson.success && Array.isArray(expJson.expenses)) {
+          setExpenses(expJson.expenses);
+        }
+      }
     } catch (err) {
-      console.warn("Gagal mengambil data penjualan:", err);
+      console.warn("Gagal mengambil data laporan:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openAddExpenseModal = (defaultPeriod: ExpensePeriodType = "MONTHLY") => {
+    setEditingExpense(null);
+    setExpPeriodType(defaultPeriod);
+    setExpCategory(defaultPeriod === "MONTHLY" ? "GAJI" : "LAINNYA");
+    setExpTitle("");
+    setExpAmount("");
+    const now = new Date();
+    setExpDate(toLocalDateString(now));
+    setExpMonth(toLocalDateString(now).slice(0, 7));
+    setExpNotes("");
+    setIsExpenseModalOpen(true);
+  };
+
+  const openEditExpenseModal = (exp: OperatingExpenseRecord) => {
+    setEditingExpense(exp);
+    setExpPeriodType(exp.periodType);
+    setExpCategory(exp.category);
+    setExpTitle(exp.title);
+    setExpAmount(String(exp.amount));
+    setExpDate(exp.expenseDate.slice(0, 10));
+    setExpMonth(exp.expenseDate.slice(0, 7));
+    setExpNotes(exp.notes || "");
+    setIsExpenseModalOpen(true);
+  };
+
+  const handleSaveExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = Number(String(expAmount).replace(/[^0-9.]/g, ""));
+    if (!expTitle.trim() || isNaN(numericAmount) || numericAmount <= 0) {
+      alert("Isi keterangan dan nominal beban lebih dari 0.");
+      return;
+    }
+
+    setIsSavingExpense(true);
+    try {
+      const targetDate = expPeriodType === "MONTHLY" ? `${expMonth}-01` : expDate;
+      const isEdit = Boolean(editingExpense);
+      const res = await fetch("/api/expenses", {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isEdit
+            ? {
+                id: editingExpense!.id,
+                periodType: expPeriodType,
+                category: expCategory,
+                title: expTitle.trim(),
+                amount: numericAmount,
+                expenseDate: targetDate,
+                notes: expNotes.trim(),
+              }
+            : {
+                businessSlug: activeBusiness?.slug || "apotik-tamansari",
+                periodType: expPeriodType,
+                category: expCategory,
+                title: expTitle.trim(),
+                amount: numericAmount,
+                expenseDate: targetDate,
+                notes: expNotes.trim(),
+              }
+        ),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan beban operasional.");
+        return;
+      }
+      setIsExpenseModalOpen(false);
+      await fetchExpensesData();
+    } catch {
+      alert("Terjadi kesalahan saat menyimpan beban operasional.");
+    } finally {
+      setIsSavingExpense(false);
+    }
+  };
+
+  const handleDeleteExpense = async (exp: OperatingExpenseRecord) => {
+    if (!confirm(`Hapus beban "${exp.title}" (${formatRupiah(exp.amount)})?`)) return;
+    try {
+      const res = await fetch(`/api/expenses?id=${encodeURIComponent(exp.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menghapus beban operasional.");
+        return;
+      }
+      await fetchExpensesData();
+    } catch {
+      alert("Terjadi kesalahan saat menghapus beban operasional.");
     }
   };
 
@@ -162,11 +306,11 @@ export default function LaporanAkuntansiPage() {
       start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
       label = `Harian (${start.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })})`;
     } else if (period === "WEEK") {
-      start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      start.setHours(0, 0, 0, 0);
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
       label = `Mingguan (7 Hari Terakhir: ${start.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} - ${end.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })})`;
     } else if (period === "MONTH") {
       start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
       label = `Bulanan (${start.toLocaleDateString("id-ID", { month: "long", year: "numeric" })})`;
     } else {
       // CUSTOM
@@ -260,27 +404,24 @@ export default function LaporanAkuntansiPage() {
       else if (s.saleType === "COMPOUNDING") revenueCompounding += amt;
       else revenueOTC += amt;
 
-      // Estimated COGS (HPP FIFO)
-      const costEst = s.items?.reduce((acc, it) => {
-        // approximate cost price at 72% of sell price if not directly provided
-        return acc + it.qty * (it.sellPrice * 0.72);
-      }, 0) || amt * 0.72;
+      // Real COGS (HPP FIFO) from SaleItem.costPrice / ProductBatch.buyPrice
+      const realSaleCOGS =
+        typeof s.totalCOGS === "number"
+          ? s.totalCOGS
+          : s.items?.reduce((acc, it) => acc + it.qty * Number(it.costPrice || 0), 0) || 0;
 
-      totalCOGS += costEst;
+      totalCOGS += realSaleCOGS;
     });
 
     const grossProfit = totalRevenue - totalCOGS;
 
-    // Period operational expenses factor
-    const daysFactor = Math.max(
-      1,
-      Math.ceil((dateRange.end.getTime() - dateRange.start.getTime()) / (1000 * 60 * 60 * 24))
+    // Real Operating Expenses allocated from Neon Postgres (DAILY full + MONTHLY exact pro-rata)
+    const expenseAllocation = allocateExpensesForRange(
+      expenses,
+      dateRange.start,
+      dateRange.end
     );
-    // Baseline daily expenses: Rp 260.000 / hari (listrik, gaji staf pro-rata, operasional)
-    const operatingExpenses = Math.min(
-      grossProfit * 0.45,
-      daysFactor * 260000
-    );
+    const operatingExpenses = expenseAllocation.totalAllocated;
     const netProfit = grossProfit - operatingExpenses;
 
     const totalNonCash = totalQrisRevenue + totalTransferRevenue + totalDebitRevenue;
@@ -299,6 +440,7 @@ export default function LaporanAkuntansiPage() {
       totalCOGS,
       grossProfit,
       operatingExpenses,
+      expenseAllocation,
       netProfit,
       revenueOTC,
       revenuePrescription,
@@ -306,7 +448,7 @@ export default function LaporanAkuntansiPage() {
       grossMarginPct: totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : "0",
       netMarginPct: totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : "0",
     };
-  }, [filteredSales, dateRange]);
+  }, [filteredSales, dateRange, expenses]);
 
   // Cash in Drawer calculation
   const expectedCashInDrawer = openingCashInput + metrics.totalCashRevenue;
@@ -968,27 +1110,47 @@ export default function LaporanAkuntansiPage() {
               </span>
             </div>
 
-            {/* Bagian IV: Beban Usaha & Operasional */}
+            {/* Bagian IV: Beban Usaha & Operasional (Data Riil Neon Postgres) */}
             <div className="border rounded-xl p-3 bg-slate-50/50 space-y-2 text-xs">
-              <div className="flex justify-between items-center font-bold text-slate-900 border-b pb-1.5">
-                <span className="uppercase text-[11px] tracking-wider text-slate-700">
-                  IV. Beban Operasional Usaha
-                </span>
+              <div className="flex flex-wrap justify-between items-center gap-2 font-bold text-slate-900 border-b pb-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="uppercase text-[11px] tracking-wider text-slate-700">
+                    IV. Beban Operasional Usaha (Data Riil)
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openAddExpenseModal("MONTHLY")}
+                    className="h-6 px-2 text-[10px] font-bold border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 print:hidden"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Input Beban
+                  </Button>
+                </div>
                 <span className="font-mono text-rose-700 font-black">
                   -{formatRupiah(metrics.operatingExpenses)}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-600 pl-3">
-                <span>Gaji Karyawan, Apoteker & Kasir (Pro-rata periode)</span>
-                <span className="font-mono">{formatRupiah(metrics.operatingExpenses * 0.7)}</span>
-              </div>
-              <div className="flex justify-between text-slate-600 pl-3">
-                <span>Beban Listrik, Air, Internet & POS Software</span>
-                <span className="font-mono">{formatRupiah(metrics.operatingExpenses * 0.25)}</span>
-              </div>
-              <div className="flex justify-between text-slate-600 pl-3">
-                <span>Beban Penyusutan / Pemeliharaan Fasilitas</span>
-                <span className="font-mono">{formatRupiah(metrics.operatingExpenses * 0.05)}</span>
+
+              {EXPENSE_CATEGORIES.map((cat) => {
+                const amt = metrics.expenseAllocation.byCategory[cat] || 0;
+                return (
+                  <div key={cat} className="flex justify-between text-slate-600 pl-3">
+                    <span>{EXPENSE_CATEGORY_META[cat].label}</span>
+                    <span className="font-mono">{formatRupiah(amt)}</span>
+                  </div>
+                );
+              })}
+
+              <div className="pt-1.5 border-t border-slate-200/80 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500 pl-3">
+                <span>
+                  Sumber: <strong>Harian</strong> ({formatRupiah(metrics.expenseAllocation.dailyTotal)}) +{" "}
+                  <strong>Bulanan pro-rata</strong> ({formatRupiah(metrics.expenseAllocation.monthlyAllocatedTotal)})
+                </span>
+                <span>
+                  {metrics.expenseAllocation.items.length} komponen aktif pada periode ini
+                </span>
               </div>
             </div>
 
@@ -1005,6 +1167,138 @@ export default function LaporanAkuntansiPage() {
               <span className="text-2xl font-black font-mono text-emerald-800">
                 {formatRupiah(metrics.netProfit)}
               </span>
+            </div>
+
+            {/* KELOLA BEBAN OPERASIONAL (HARIAN & BULANAN) */}
+            <div className="border rounded-xl bg-white overflow-hidden print:hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Coins className="h-4 w-4 text-emerald-600" />
+                    Kelola Input Beban Operasional (Harian &amp; Bulanan)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Beban <strong>Harian</strong> dihitung penuh pada tanggalnya; beban <strong>Bulanan</strong> otomatis dipro-rata sesuai jumlah hari pada filter periode.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openAddExpenseModal("DAILY")}
+                    className="h-8 text-xs font-semibold border-slate-300"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    Beban Harian
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openAddExpenseModal("MONTHLY")}
+                    className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    Beban Bulanan
+                  </Button>
+                </div>
+              </div>
+
+              {expenses.length === 0 ? (
+                <div className="py-8 px-4 text-center text-xs text-slate-400">
+                  Belum ada catatan beban operasional tersimpan. Klik <strong>Beban Harian</strong> atau <strong>Beban Bulanan</strong> untuk mulai mencatat pengeluaran riil.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left min-w-[640px]">
+                    <thead className="bg-slate-100 text-slate-600 uppercase text-[10px] font-semibold border-b">
+                      <tr>
+                        <th className="py-2 px-3">Tipe</th>
+                        <th className="py-2 px-3">Tanggal / Bulan</th>
+                        <th className="py-2 px-3">Kategori &amp; Keterangan</th>
+                        <th className="py-2 px-3 text-right">Nominal Penuh</th>
+                        <th className="py-2 px-3 text-right">Di Periode Aktif</th>
+                        <th className="py-2 px-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {expenses.map((exp) => {
+                        const match = metrics.expenseAllocation.items.find(
+                          (it) => it.expense.id === exp.id
+                        );
+                        const dateLabel =
+                          exp.periodType === "MONTHLY"
+                            ? new Date(exp.expenseDate + "T00:00:00").toLocaleDateString("id-ID", {
+                                month: "long",
+                                year: "numeric",
+                              })
+                            : formatDateIndo(exp.expenseDate);
+                        return (
+                          <tr key={exp.id} className="hover:bg-slate-50/80">
+                            <td className="py-2 px-3">
+                              <Badge
+                                variant={exp.periodType === "MONTHLY" ? "cyan" : "outline"}
+                                className="text-[10px]"
+                              >
+                                {exp.periodType === "MONTHLY" ? "Bulanan" : "Harian"}
+                              </Badge>
+                            </td>
+                            <td className="py-2 px-3 whitespace-nowrap text-slate-700">
+                              {dateLabel}
+                            </td>
+                            <td className="py-2 px-3">
+                              <p className="font-semibold text-slate-900">{exp.title}</p>
+                              <p className="text-[10px] text-slate-500">
+                                {EXPENSE_CATEGORY_META[exp.category].shortLabel}
+                                {exp.notes ? ` • ${exp.notes}` : ""}
+                              </p>
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono text-slate-800 whitespace-nowrap">
+                              {formatRupiah(exp.amount)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono whitespace-nowrap">
+                              {match ? (
+                                <div>
+                                  <span className="font-bold text-rose-700">
+                                    {formatRupiah(match.allocatedAmount)}
+                                  </span>
+                                  {match.isProrated && (
+                                    <span className="block text-[9px] text-slate-500">
+                                      pro-rata {match.overlapDays}/{match.totalDaysInMonth} hari
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditExpenseModal(exp)}
+                                  className="p-1 rounded text-emerald-700 hover:bg-emerald-50"
+                                  title="Edit beban"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteExpense(exp)}
+                                  className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                                  title="Hapus beban"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -1278,7 +1572,10 @@ export default function LaporanAkuntansiPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono text-xs">
                   {filteredSales.slice(0, 10).map((sale, idx) => {
-                    const cogsEst = sale.totalAmount * 0.72;
+                    const realCogs =
+                      typeof sale.totalCOGS === "number"
+                        ? sale.totalCOGS
+                        : sale.items?.reduce((acc, it) => acc + it.qty * Number(it.costPrice || 0), 0) || 0;
                     return (
                       <React.Fragment key={idx}>
                         {/* Baris Debit Kas/Bank */}
@@ -1319,7 +1616,7 @@ export default function LaporanAkuntansiPage() {
                             51101 - Beban Pokok Penjualan (HPP FIFO)
                           </td>
                           <td className="py-1 px-3 text-right font-bold text-slate-900">
-                            {formatRupiah(cogsEst)}
+                            {formatRupiah(realCogs)}
                           </td>
                           <td className="py-1 px-3 text-right text-slate-300">-</td>
                         </tr>
@@ -1330,7 +1627,7 @@ export default function LaporanAkuntansiPage() {
                           </td>
                           <td className="py-1 px-3 text-right text-slate-300">-</td>
                           <td className="py-1 px-3 text-right font-bold text-slate-900">
-                            {formatRupiah(cogsEst)}
+                            {formatRupiah(realCogs)}
                           </td>
                         </tr>
                       </React.Fragment>
@@ -1456,6 +1753,163 @@ export default function LaporanAkuntansiPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* MODAL INPUT / EDIT BEBAN OPERASIONAL (HARIAN & BULANAN) */}
+      <Dialog open={isExpenseModalOpen} onOpenChange={setIsExpenseModalOpen}>
+        <DialogContent onClose={() => setIsExpenseModalOpen(false)} className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 text-base">
+              <Coins className="h-5 w-5 text-emerald-600" />
+              {editingExpense ? "Edit Beban Operasional" : "Input Beban Operasional Baru"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Tersimpan langsung ke database Neon Postgres dan otomatis dihitung ke Laporan Laba Rugi.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveExpense} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExpPeriodType("MONTHLY")}
+                className={`py-2 px-3 rounded-lg border font-bold text-xs transition-all ${
+                  expPeriodType === "MONTHLY"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                Bulanan (Pro-rata)
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpPeriodType("DAILY")}
+                className={`py-2 px-3 rounded-lg border font-bold text-xs transition-all ${
+                  expPeriodType === "DAILY"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                Harian (Tanggal)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  {expPeriodType === "MONTHLY" ? "Untuk Bulan *" : "Tanggal *"}
+                </label>
+                {expPeriodType === "MONTHLY" ? (
+                  <Input
+                    type="month"
+                    required
+                    value={expMonth}
+                    onChange={(e) => setExpMonth(e.target.value)}
+                    className="h-9 text-xs font-mono"
+                  />
+                ) : (
+                  <Input
+                    type="date"
+                    required
+                    value={expDate}
+                    onChange={(e) => setExpDate(e.target.value)}
+                    className="h-9 text-xs font-mono"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Kategori *</label>
+                <select
+                  value={expCategory}
+                  onChange={(e) => setExpCategory(e.target.value as ExpenseCategory)}
+                  className="w-full h-9 text-xs bg-white border border-slate-300 rounded-lg px-2 font-medium text-slate-800"
+                >
+                  {EXPENSE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {EXPENSE_CATEGORY_META[cat].shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Keterangan / Nama Beban *</label>
+              <Input
+                required
+                placeholder={
+                  expPeriodType === "MONTHLY"
+                    ? "Mis. Gaji Karyawan Desember 2026 / Listrik"
+                    : "Mis. Beli galon / plastik / lembur"
+                }
+                value={expTitle}
+                onChange={(e) => setExpTitle(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Nominal (Rp) *</label>
+              <Input
+                type="number"
+                required
+                min={1}
+                step="1"
+                placeholder="Contoh: 3500000"
+                value={expAmount}
+                onChange={(e) => setExpAmount(e.target.value)}
+                className="h-9 text-sm font-mono font-bold"
+              />
+              {Number(expAmount) > 0 && (
+                <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                  {formatRupiah(Number(expAmount))}
+                  {expPeriodType === "MONTHLY" ? " / bulan" : ""}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Catatan (Opsional)</label>
+              <Input
+                placeholder="Mis. Transfer BCA, nomor bukti, dsb."
+                value={expNotes}
+                onChange={(e) => setExpNotes(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <DialogFooter className="pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsExpenseModalOpen(false)}
+                disabled={isSavingExpense}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSavingExpense}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {isSavingExpense ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4 mr-1.5" />
+                    Simpan Beban
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

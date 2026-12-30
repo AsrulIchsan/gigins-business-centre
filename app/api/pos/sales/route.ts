@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
             include: {
               product: { select: { name: true } },
               productUnit: { include: { unit: { select: { name: true } } } },
-              batch: { select: { batchNumber: true } },
+              batch: { select: { batchNumber: true, buyPrice: true } },
             },
           },
           payments: true,
@@ -89,6 +89,35 @@ export async function GET(request: NextRequest) {
       }
 
       const meta = parseSaleNotes(single.notes);
+      const singleItemsMapped = single.items.map((it) => {
+        const qty = Number(it.quantity);
+        const storedCost = Number(it.costPrice);
+        const batchBuy = Number(it.batch?.buyPrice || 0);
+        const unitBuy = Number(it.productUnit?.buyPrice || 0);
+        const realUnitCost = storedCost > 0 ? storedCost : batchBuy > 0 ? batchBuy : unitBuy;
+        return {
+          productId: it.productId,
+          name: it.product?.name || "Obat",
+          unitName: it.productUnit?.unit?.name || "Pcs",
+          qty,
+          sellPrice: Number(it.sellPrice),
+          ...(isOwner ? { costPrice: realUnitCost } : {}),
+          subtotal: Number(it.subtotal),
+          batchNumber: it.batch?.batchNumber || undefined,
+          isCompounding: it.isCompoundingComponent,
+        };
+      });
+      const singleTotalCOGS = isOwner
+        ? single.items.reduce((sum, it) => {
+            const qty = Number(it.quantity);
+            const storedCost = Number(it.costPrice);
+            const batchBuy = Number(it.batch?.buyPrice || 0);
+            const unitBuy = Number(it.productUnit?.buyPrice || 0);
+            const realUnitCost = storedCost > 0 ? storedCost : batchBuy > 0 ? batchBuy : unitBuy;
+            return sum + qty * realUnitCost;
+          }, 0)
+        : undefined;
+
       const record: PosSaleRecord = {
         id: single.id,
         saleNumber: single.saleNumber,
@@ -112,21 +141,13 @@ export async function GET(request: NextRequest) {
               sip: single.doctor.licenseNumber || undefined,
             }
           : null,
-        items: single.items.map((it) => ({
-          productId: it.productId,
-          name: it.product?.name || "Obat",
-          unitName: it.productUnit?.unit?.name || "Pcs",
-          qty: Number(it.quantity),
-          sellPrice: Number(it.sellPrice),
-          subtotal: Number(it.subtotal),
-          batchNumber: it.batch?.batchNumber || undefined,
-          isCompounding: it.isCompoundingComponent,
-        })),
+        items: singleItemsMapped,
         subtotal: Number(single.subtotal),
         compoundingFee: Number(single.compoundingFee),
         embalaseFee: Number(single.embalaseFee),
         discountAmount: Number(single.discountAmount),
         totalAmount: Number(single.totalAmount),
+        ...(isOwner ? { totalCOGS: singleTotalCOGS } : {}),
         paymentMethod: meta.paymentLabel || single.payments?.[0]?.paymentMethod || "CASH",
         paymentNote: meta.paymentNote || single.payments?.[0]?.referenceNumber || undefined,
         cashGiven: Number(meta.cashGiven ?? single.totalAmount),
@@ -155,7 +176,7 @@ export async function GET(request: NextRequest) {
           include: {
             product: { select: { name: true } },
             productUnit: { include: { unit: { select: { name: true } } } },
-            batch: { select: { batchNumber: true } },
+            batch: { select: { batchNumber: true, buyPrice: true } },
           },
         },
         payments: true,
@@ -166,6 +187,35 @@ export async function GET(request: NextRequest) {
 
     const mapped: PosSaleRecord[] = dbSales.map((s) => {
       const meta = parseSaleNotes(s.notes);
+      const itemsMapped = s.items.map((it) => {
+        const qty = Number(it.quantity);
+        const storedCost = Number(it.costPrice);
+        const batchBuy = Number(it.batch?.buyPrice || 0);
+        const unitBuy = Number(it.productUnit?.buyPrice || 0);
+        const realUnitCost = storedCost > 0 ? storedCost : batchBuy > 0 ? batchBuy : unitBuy;
+        return {
+          productId: it.productId,
+          name: it.product?.name || "Obat",
+          unitName: it.productUnit?.unit?.name || "Pcs",
+          qty,
+          sellPrice: Number(it.sellPrice),
+          ...(isOwner ? { costPrice: realUnitCost } : {}),
+          subtotal: Number(it.subtotal),
+          batchNumber: it.batch?.batchNumber || undefined,
+          isCompounding: it.isCompoundingComponent,
+        };
+      });
+      const saleTotalCOGS = isOwner
+        ? s.items.reduce((sum, it) => {
+            const qty = Number(it.quantity);
+            const storedCost = Number(it.costPrice);
+            const batchBuy = Number(it.batch?.buyPrice || 0);
+            const unitBuy = Number(it.productUnit?.buyPrice || 0);
+            const realUnitCost = storedCost > 0 ? storedCost : batchBuy > 0 ? batchBuy : unitBuy;
+            return sum + qty * realUnitCost;
+          }, 0)
+        : undefined;
+
       return {
         id: s.id,
         saleNumber: s.saleNumber,
@@ -189,21 +239,13 @@ export async function GET(request: NextRequest) {
               sip: s.doctor.licenseNumber || undefined,
             }
           : null,
-        items: s.items.map((it) => ({
-          productId: it.productId,
-          name: it.product?.name || "Obat",
-          unitName: it.productUnit?.unit?.name || "Pcs",
-          qty: Number(it.quantity),
-          sellPrice: Number(it.sellPrice),
-          subtotal: Number(it.subtotal),
-          batchNumber: it.batch?.batchNumber || undefined,
-          isCompounding: it.isCompoundingComponent,
-        })),
+        items: itemsMapped,
         subtotal: Number(s.subtotal),
         compoundingFee: Number(s.compoundingFee),
         embalaseFee: Number(s.embalaseFee),
         discountAmount: Number(s.discountAmount),
         totalAmount: Number(s.totalAmount),
+        ...(isOwner ? { totalCOGS: saleTotalCOGS } : {}),
         paymentMethod: meta.paymentLabel || s.payments?.[0]?.paymentMethod || "CASH",
         paymentNote: meta.paymentNote || s.payments?.[0]?.referenceNumber || undefined,
         cashGiven: Number(meta.cashGiven ?? s.totalAmount),
