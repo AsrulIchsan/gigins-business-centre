@@ -51,11 +51,11 @@ const DialogContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & { onClose?: () => void }
 >(({ className, children, onClose, ...props }, ref) => (
-  <div
+    <div
     ref={ref}
     className={cn(
       "relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl text-left",
-      "max-h-[86vh] md:max-h-[74vh] flex flex-col overflow-hidden",
+      "max-h-[88dvh] md:max-h-[85dvh] flex flex-col overflow-hidden",
       "animate-in fade-in-90 zoom-in-95",
       className
     )}
@@ -71,7 +71,7 @@ const DialogContent = React.forwardRef<
         <X className="h-5 w-5" />
       </button>
     )}
-    <div className="overflow-y-auto overflow-x-hidden p-5 sm:p-6 overscroll-contain flex-1 custom-modal-scroll">
+    <div className="overflow-y-auto overflow-x-hidden p-4 sm:p-6 overscroll-contain flex-1 custom-modal-scroll">
       {children}
     </div>
   </div>

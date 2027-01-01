@@ -154,7 +154,7 @@ export function Sidebar() {
       {/* Drawer Sidebar (Default Tertutup, Slide-in saat Strip Tiga Diklik) */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-72 flex-col border-r bg-white text-slate-700 shadow-2xl transition-transform duration-300 ease-in-out flex",
+          "fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] flex-col border-r bg-white text-slate-700 shadow-2xl transition-transform duration-300 ease-in-out flex",
           isOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >

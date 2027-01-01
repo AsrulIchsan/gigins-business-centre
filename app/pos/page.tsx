@@ -1460,7 +1460,7 @@ export default function PosPage() {
         {/* RESPONSIVE WORKSPACE: Cart on left (7 cols on desktop), Monitor + Payment on right (5 cols) */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
           {/* === KOLOM KIRI / RINCIAN PENJUALAN (Full width on mobile, 7 cols on desktop) === */}
-          <div className="lg:col-span-7 flex flex-col min-h-[260px] h-full">
+          <div className="lg:col-span-7 flex flex-col min-h-[260px] lg:min-h-0 lg:h-full min-w-0">
             {/* RINCIAN PENJUALAN */}
             <Card className="flex-1 min-h-[220px] border-slate-200 bg-white shadow-2xs overflow-hidden flex flex-col">
               <CardHeader className="py-1 px-3 bg-slate-50 border-b flex flex-row items-center justify-between shrink-0">
@@ -1484,8 +1484,8 @@ export default function PosPage() {
                 )}
               </CardHeader>
 
-              <div className="flex-1 overflow-y-auto">
-                <table className="w-full text-xs text-left">
+              <div className="flex-1 overflow-auto min-w-0">
+                <table className="w-full min-w-[540px] text-xs text-left">
                   <thead className="bg-slate-100 text-slate-700 uppercase font-mono text-[9px] border-b sticky top-0 z-10">
                     <tr>
                       <th className="py-1 px-1.5 w-6 text-center">#</th>
@@ -1615,10 +1615,10 @@ export default function PosPage() {
           </div>
 
           {/* === KOLOM KANAN / TOTAL TAGIHAN & PANEL BAYAR (Full width on mobile, 5 cols on desktop) === */}
-          <div className="lg:col-span-5 flex flex-col min-h-0 gap-2">
+          <div className="lg:col-span-5 flex flex-col min-h-0 min-w-0 gap-2">
             {/* DIGITAL REGISTER DISPLAY MONITOR (NOMINAL TOTAL TAGIHAN) */}
             <div className="bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2.5 shadow-xs shrink-0">
-              <div className="flex justify-between items-baseline">
+              <div className="flex flex-wrap justify-between items-baseline gap-x-2 gap-y-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-[9px] uppercase font-mono tracking-widest text-emerald-400 font-bold">
                     TOTAL TAGIHAN
@@ -1656,7 +1656,7 @@ export default function PosPage() {
 
             <div className="bg-white border border-slate-200 p-2.5 rounded-xl shadow-2xs shrink-0 space-y-1.5">
               {/* Payment Methods Grid */}
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 {[
                   { id: "CASH", label: "Tunai", icon: Banknote },
                   { id: "QRIS", label: "QRIS", icon: QrCode },
@@ -1713,13 +1713,13 @@ export default function PosPage() {
                   </div>
 
                   {/* Cash Preset Pills */}
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
                     {[10000, 20000, 50000, 100000, 200000].map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setCashGiven(preset)}
-                        className={`flex-1 py-0.5 px-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                        className={`flex-1 min-w-[60px] py-0.5 px-1 rounded text-[10px] font-semibold border transition-colors ${
                           cashGiven === preset
                             ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
                             : "bg-white border-slate-200 text-slate-700 hover:border-emerald-500"

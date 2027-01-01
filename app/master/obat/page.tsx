@@ -680,8 +680,8 @@ export default function MasterDataPage() {
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-col lg:flex-row lg:items-center flex-wrap gap-2">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             placeholder="Cari nama produk, SKU / barcode, kategori, atau lokasi rak..."
@@ -777,6 +777,11 @@ export default function MasterDataPage() {
             Memuat katalog produk dari Neon Postgres...
           </div>
         ) : (
+          <>
+          <div className="md:hidden px-3 py-1.5 text-[10px] text-slate-500 bg-slate-50/80 border-b flex items-center justify-between">
+            <span>Geser tabel ke kanan untuk melihat semua kolom</span>
+            <span className="font-mono font-bold">&rarr;</span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[1080px]">
               <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
@@ -997,6 +1002,7 @@ export default function MasterDataPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-3 border-t bg-slate-50 text-xs text-slate-600">
@@ -1022,7 +1028,7 @@ export default function MasterDataPage() {
       {/* UNIFIED EDIT MODAL: Harga Jual (Rp), HPP (Rp), % Keuntungan Otomatis, Batch/Tgl Beli/Expired & Stok */}
       {editingProduct && (
         <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
-          <DialogContent onClose={() => setEditingProduct(null)} className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent onClose={() => setEditingProduct(null)} className="max-w-2xl max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <Pencil className="h-4 w-4 text-emerald-600" />
@@ -1413,7 +1419,7 @@ export default function MasterDataPage() {
 
       {/* ADD NEW PRODUCT MODAL */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent onClose={() => setIsAddOpen(false)} className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent onClose={() => setIsAddOpen(false)} className="max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Plus className="h-4 w-4 text-emerald-600" />

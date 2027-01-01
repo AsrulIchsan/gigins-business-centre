@@ -471,7 +471,7 @@ export default function AiPharmacistWidget() {
       ref={floatingRef}
       className={`fixed z-40 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden ${
         isDragging ? "transition-none" : "animate-in fade-in slide-in-from-top-2"
-      } ${positionClass} w-[420px] max-w-[calc(100vw-16px)] h-[580px] max-h-[calc(100vh-5.25rem)]`}
+      } ${positionClass} w-[min(420px,calc(100vw-1rem))] h-[580px] max-h-[calc(100dvh-5.25rem)]`}
       style={{ ...positionStyle, boxShadow: "0 20px 40px -12px rgba(0, 0, 0, 0.25)" }}
     >
           {/* Header Popup Bar (drag handle) */}

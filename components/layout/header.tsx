@@ -187,9 +187,9 @@ export function Header() {
         </Link>
       </div>
     )}
-    <header className="h-16 border-b bg-white sticky top-0 z-30 flex items-center justify-between px-3 sm:px-4 lg:px-6 shadow-xs">
+    <header className="h-16 border-b bg-white sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 shadow-xs min-w-0">
       {/* Left: Strip Tiga (Sidebar Toggle) + Multi-Business Switcher */}
-      <div className="flex items-center space-x-2 sm:space-x-3">
+      <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
         {/* Tombol Strip Tiga / Hamburger Toggle */}
         <button
           type="button"
@@ -206,10 +206,10 @@ export function Header() {
         </button>
 
         {/* Mobile View */}
-        <div className="flex items-center space-x-2 lg:hidden">
+        <div className="flex items-center space-x-2 lg:hidden min-w-0">
           <button
             onClick={() => setShowBusinessMenu(!showBusinessMenu)}
-            className="flex items-center space-x-2 text-left"
+            className="flex items-center space-x-2 text-left min-w-0"
           >
             <div
               className={`p-1.5 rounded-lg text-white ${
@@ -281,7 +281,7 @@ export function Header() {
 
           {/* Business Switcher Dropdown */}
           {showBusinessMenu && (
-            <div className="absolute left-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 animate-in fade-in-50 zoom-in-95">
+            <div className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-1rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 animate-in fade-in-50 zoom-in-95">
               <div className="px-3 py-2 border-b border-slate-100 mb-1">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
@@ -461,7 +461,7 @@ export function Header() {
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border p-3 z-50 animate-in fade-in-50">
+            <div className="fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-[4.25rem] sm:top-auto sm:mt-2 sm:w-96 bg-white rounded-xl shadow-xl border p-3 z-50 animate-in fade-in-50">
               <div className="flex justify-between items-center mb-2 pb-2 border-b">
                 <span className="font-semibold text-xs text-slate-800">
                   Notifikasi {activeBusiness.name}
@@ -571,7 +571,7 @@ export function Header() {
           </button>
 
           {showRoleMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border p-2 z-50 animate-in fade-in-50">
+            <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1rem)] bg-white rounded-xl shadow-xl border p-2 z-50 animate-in fade-in-50">
               <div className="px-3 py-2 border-b mb-1">
                 <p className="text-xs font-bold text-slate-800 leading-tight">
                   {user?.name || "Pengguna Aktif"}

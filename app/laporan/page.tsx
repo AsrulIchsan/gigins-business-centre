@@ -871,7 +871,7 @@ export default function LaporanAkuntansiPage() {
       </div>
 
       {/* RINGKASAN FINANSIAL UTAMA (5 KPI CARDS) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
         {/* Total Omset */}
         <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">

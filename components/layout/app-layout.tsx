@@ -31,19 +31,19 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-800">
+    <div className="min-h-[100dvh] flex bg-slate-50 text-slate-800">
       {/* Desktop Sidebar */}
       <Sidebar />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh] pb-20 lg:pb-0 lg:h-[100dvh] lg:overflow-hidden">
         <Header />
         <main
           className={cn(
-            "flex-1",
+            "flex-1 min-w-0",
             isPosPage
-              ? "p-1.5 sm:p-2 lg:p-2 overflow-hidden flex flex-col h-full"
-              : "p-4 lg:p-6 overflow-y-auto"
+              ? "p-2 sm:p-2.5 lg:p-3 flex flex-col lg:overflow-hidden lg:h-full"
+              : "p-3 sm:p-4 lg:p-6 overflow-y-auto"
           )}
         >
           {children}
