@@ -30,6 +30,7 @@ import {
   Clock,
   Eye,
   X,
+  Send,
 } from "lucide-react";
 import { HubHeader } from "@/components/hub/hub-header";
 import { compressProductImage } from "@/lib/image-compress";
@@ -54,6 +55,8 @@ interface SubscriptionInfo {
   lastTokenMasked: string | null;
   originalPriceRupiah?: number;
   priceRupiah: number;
+  yearlyOriginalPriceRupiah?: number;
+  yearlyPriceRupiah?: number;
   hasQris: boolean;
   qrisImageUrl: string;
   paymentNote: string;
@@ -72,7 +75,7 @@ interface OwnerProofItem {
   issuedTokenStatus: "UNUSED" | "REDEEMED" | "REVOKED" | null;
   issuedDuration: number;
   createdAt: string;
-  imageUrl: string;
+  imageUrl: string | null;
 }
 
 function formatWib(iso?: string | null): string {
@@ -111,14 +114,36 @@ function SubscriptionContent() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Proof upload form
+  // Package & proof upload form
+  const [selectedPlan, setSelectedPlan] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
   const [proofPreview, setProofPreview] = useState("");
   const [proofMeta, setProofMeta] = useState<{ origKb: number; compKb: number } | null>(null);
-  const [proofAmount, setProofAmount] = useState<number>(499000);
   const [proofNotes, setProofNotes] = useState("");
   const [uploadingProof, setUploadingProof] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+
+  const monthlyOriginal = Number(sub?.originalPriceRupiah ?? 749000);
+  const monthlyPromo = Number(sub?.priceRupiah ?? 499000);
+  const yearlyOriginal = Number(sub?.yearlyOriginalPriceRupiah ?? 7499000);
+  const yearlyPromo = Number(sub?.yearlyPriceRupiah ?? 4999000);
+
+  const activePackage =
+    selectedPlan === "YEARLY"
+      ? {
+          plan: "YEARLY" as const,
+          label: "1 Tahun",
+          days: 365,
+          original: yearlyOriginal,
+          promo: yearlyPromo,
+        }
+      : {
+          plan: "MONTHLY" as const,
+          label: "1 Bulan",
+          days: 30,
+          original: monthlyOriginal,
+          promo: monthlyPromo,
+        };
 
   const loadAll = async () => {
     setLoading(true);
@@ -130,9 +155,6 @@ function SubscriptionContent() {
       const data = await statusRes.json().catch(() => null);
       if (statusRes.ok && data?.success) {
         setSub(data.subscription);
-        if (data.subscription?.priceRupiah) {
-          setProofAmount(Number(data.subscription.priceRupiah));
-        }
       }
       const pData = await proofsRes.json().catch(() => null);
       if (proofsRes.ok && pData?.success && Array.isArray(pData.proofs)) {
@@ -194,10 +216,6 @@ function SubscriptionContent() {
 
   const handleSubmitProof = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!proofPreview) {
-      setFeedback({ type: "err", text: "Pilih atau ambil foto bukti transfer terlebih dahulu." });
-      return;
-    }
     setUploadingProof(true);
     setFeedback(null);
     try {
@@ -205,8 +223,8 @@ function SubscriptionContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          proofDataUrl: proofPreview,
-          amountRupiah: Number(proofAmount || sub?.priceRupiah || 0),
+          plan: activePackage.plan,
+          proofDataUrl: proofPreview || "",
           notes: proofNotes.trim() || undefined,
         }),
       });
@@ -386,209 +404,277 @@ function SubscriptionContent() {
           </CardContent>
         </Card>
 
-        {/* QRIS + Upload Proof Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* QRIS Payment Card */}
-          <Card className="lg:col-span-5 bg-white border-purple-200">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-purple-600" />
-                1. Scan QRIS Pembayaran
-              </CardTitle>
-              <div className="text-xs text-slate-500 mt-1">
-                <span className="block text-slate-500 mb-1.5">Biaya perpanjangan 30 hari:</span>
-                <div className="inline-flex items-end gap-2 bg-purple-50/70 border border-purple-200 rounded-xl px-3.5 py-2">
-                  <div className="flex flex-col items-start leading-tight">
-                    {Number(sub?.originalPriceRupiah || 0) > Number(sub?.priceRupiah || 0) && (
-                      <span className="text-[11px] text-slate-400 line-through font-mono leading-none mb-0.5">
-                        {formatRupiah(sub?.originalPriceRupiah || 0)}
-                      </span>
-                    )}
-                    <span className="text-lg font-black text-purple-900 font-mono leading-none">
-                      {formatRupiah(sub?.priceRupiah || 0)}
-                    </span>
-                  </div>
-                  {Number(sub?.originalPriceRupiah || 0) > Number(sub?.priceRupiah || 0) && (
-                    <Badge className="bg-emerald-600 text-white text-[10px] font-bold mb-0.5">
-                      Hemat{" "}
-                      {Math.round(
-                        ((Number(sub?.originalPriceRupiah || 0) - Number(sub?.priceRupiah || 0)) /
-                          Number(sub?.originalPriceRupiah || 1)) *
-                          100
+        {/* Beli / Request Token Perpanjangan (QRIS) — 2 Paket Durasi */}
+        <Card className="bg-white border-slate-200 shadow-xs">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+              <QrCode className="w-5 h-5 text-slate-800" />
+              Beli / Request Token Perpanjangan (QRIS)
+            </CardTitle>
+            <CardDescription className="text-xs sm:text-sm text-slate-500 mt-1">
+              Pilih paket durasi, bayar sesuai nominal via QRIS, unggah bukti pembayaran, lalu Developer akan menyetujui dan meng-generate token akses Anda secara otomatis.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            {/* 2 Selectable Duration Package Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {[
+                {
+                  key: "MONTHLY" as const,
+                  title: "1 Bulan",
+                  durationLabel: "30 Hari",
+                  original: monthlyOriginal,
+                  promo: monthlyPromo,
+                },
+                {
+                  key: "YEARLY" as const,
+                  title: "1 Tahun",
+                  durationLabel: "365 Hari",
+                  original: yearlyOriginal,
+                  promo: yearlyPromo,
+                },
+              ].map((pkg) => {
+                const isSelected = selectedPlan === pkg.key;
+                const hasPromo = pkg.original > pkg.promo;
+                return (
+                  <button
+                    key={pkg.key}
+                    type="button"
+                    onClick={() => setSelectedPlan(pkg.key)}
+                    className={`w-full text-left rounded-2xl border p-4 sm:p-5 transition-all relative ${
+                      isSelected
+                        ? "bg-[#0c1d31] text-white border-[#0c1d31] shadow-md"
+                        : "bg-white text-slate-900 border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span
+                          className={`text-xs font-bold block ${
+                            isSelected ? "text-amber-400" : "text-slate-500"
+                          }`}
+                        >
+                          {pkg.title}
+                        </span>
+                        <span className="text-lg sm:text-xl font-black tracking-tight block mt-0.5">
+                          {pkg.durationLabel}
+                        </span>
+                      </div>
+                      {hasPromo && (
+                        <span
+                          className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full tracking-wide ${
+                            isSelected
+                              ? "bg-amber-600/40 text-amber-300 border border-amber-500/40"
+                              : "bg-amber-100 text-amber-800 border border-amber-200"
+                          }`}
+                        >
+                          PROMO
+                        </span>
                       )}
-                      %
-                    </Badge>
+                    </div>
+
+                    <div className="mt-3.5 leading-tight">
+                      {hasPromo && (
+                        <span
+                          className={`text-xs line-through font-mono block ${
+                            isSelected ? "text-slate-400" : "text-slate-400"
+                          }`}
+                        >
+                          {formatRupiah(pkg.original)}
+                        </span>
+                      )}
+                      <span
+                        className={`text-lg font-black font-mono block mt-0.5 ${
+                          isSelected ? "text-white" : "text-slate-900"
+                        }`}
+                      >
+                        {formatRupiah(pkg.promo)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bottom 2 Columns: Scan QRIS & Optional Proof Upload + Notes */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              {/* Left: SCAN QRIS PEMBAYARAN */}
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 flex flex-col items-center text-center">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                  SCAN QRIS PEMBAYARAN
+                </span>
+                <div className="mt-1 mb-3.5 leading-tight">
+                  {activePackage.original > activePackage.promo && (
+                    <span className="text-xs text-slate-400 line-through font-mono block">
+                      {formatRupiah(activePackage.original)}
+                    </span>
+                  )}
+                  <span className="text-xl font-black text-slate-900 font-mono block mt-0.5">
+                    {formatRupiah(activePackage.promo)}
+                  </span>
+                </div>
+
+                <div className="w-full max-w-[280px] aspect-[4/3] rounded-2xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden p-4 shadow-2xs">
+                  {sub?.qrisImageUrl ? (
+                    <img
+                      src={sub.qrisImageUrl}
+                      alt="QRIS Pembayaran Langganan"
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  ) : (
+                    <p className="text-xs text-slate-500 leading-relaxed px-2">
+                      Foto QRIS belum diunggah oleh Developer. Anda tetap dapat mengirim request atau menghubungi Developer.
+                    </p>
                   )}
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-center">
-              <div className="mx-auto w-56 h-56 rounded-2xl bg-slate-50 border border-purple-200 flex items-center justify-center overflow-hidden p-3 shadow-xs">
-                {sub?.qrisImageUrl ? (
-                  <img
-                    src={sub.qrisImageUrl}
-                    alt="QRIS Pembayaran Langganan"
-                    className="max-w-full max-h-full object-contain"
-                  />
-                ) : (
-                  <div className="text-slate-400 space-y-1">
-                    <QrCode className="w-12 h-12 mx-auto text-slate-300" />
-                    <p className="text-[11px] font-medium">
-                      QRIS belum diunggah oleh Developer
-                    </p>
-                  </div>
+
+                {sub?.paymentNote && (
+                  <p className="text-[11px] text-slate-500 mt-3 leading-relaxed">
+                    {sub.paymentNote}
+                  </p>
+                )}
+
+                {sub?.whatsappContact && (
+                  <a
+                    href={toWaHref(
+                      sub.whatsappContact,
+                      `Halo Developer, saya ingin request token ${activePackage.label} (${activePackage.days} Hari — ${formatRupiah(
+                        activePackage.promo
+                      )}) Gigin's Business Centre.`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    Hubungi WhatsApp Developer
+                  </a>
                 )}
               </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {sub?.paymentNote || "Scan QRIS di atas lalu unggah bukti transfer di formulir sebelah."}
-              </p>
+              {/* Right: Proof Upload (Optional) + Notes + Submit Button */}
+              <form
+                onSubmit={handleSubmitProof}
+                className="lg:col-span-7 flex flex-col justify-between gap-4 text-xs"
+              >
+                <div className="space-y-4">
+                  <input
+                    ref={proofFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleProofFile(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                  <input
+                    ref={proofCamRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handleProofFile(e.target.files?.[0])}
+                    className="hidden"
+                  />
 
-              {sub?.whatsappContact && (
-                <a
-                  href={toWaHref(
-                    sub.whatsappContact,
-                    `Halo Developer, saya sudah mengirim bukti transfer perpanjangan Gigin's Business Centre (${formatRupiah(
-                      sub.priceRupiah || 0
-                    )}). Mohon verifikasi.`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full items-center justify-center gap-2 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  Chat WhatsApp Developer
-                </a>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Upload Proof Form */}
-          <Card className="lg:col-span-7 bg-white border-indigo-200">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-indigo-600" />
-                2. Kirim Foto Bukti Transfer (Otomatis Kompres &lt; 1 MB)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Setelah bukti transfer disetujui Developer, token akses baru (30 hari) akan <strong>otomatis muncul di halaman ini</strong>.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmitProof} className="space-y-4 text-xs">
-                <input
-                  ref={proofFileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleProofFile(e.target.files?.[0])}
-                  className="hidden"
-                />
-                <input
-                  ref={proofCamRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => handleProofFile(e.target.files?.[0])}
-                  className="hidden"
-                />
-
-                <div className="flex flex-col sm:flex-row gap-4 items-start">
-                  <div className="w-36 h-36 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                    {proofPreview ? (
-                      <img src={proofPreview} alt="Preview bukti transfer" className="w-full h-full object-contain bg-white" />
-                    ) : (
-                      <div className="text-center text-slate-400 p-2">
-                        <Receipt className="w-8 h-8 mx-auto mb-1 text-slate-300" />
-                        <span className="text-[10px]">Belum ada foto</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 w-full space-y-2.5">
-                    <div className="flex flex-wrap gap-2">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-slate-800 block">
+                      Upload Bukti Pembayaran QRIS (Opsional / Disarankan)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
+                        variant="outline"
                         size="sm"
                         onClick={() => proofFileRef.current?.click()}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                        className="h-9 rounded-xl border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs"
                       >
                         <Upload className="w-3.5 h-3.5 mr-1.5" />
                         Pilih Foto Bukti
                       </Button>
                       <Button
                         type="button"
-                        size="sm"
                         variant="outline"
+                        size="sm"
                         onClick={() => proofCamRef.current?.click()}
-                        className="border-sky-300 text-sky-800 hover:bg-sky-50 text-xs font-bold"
+                        className="h-9 rounded-xl border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs"
                       >
                         <Camera className="w-3.5 h-3.5 mr-1.5" />
                         Ambil Kamera
                       </Button>
+                      {proofPreview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProofPreview("");
+                            setProofMeta(null);
+                          }}
+                          className="text-[11px] font-bold text-rose-600 hover:underline px-1"
+                        >
+                          Hapus Foto
+                        </button>
+                      )}
                     </div>
-                    {proofMeta && (
-                      <p className="text-[11px] text-emerald-700 font-semibold">
-                        Terkompresi otomatis: {proofMeta.origKb} KB → {proofMeta.compKb} KB
-                      </p>
-                    )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      <div>
-                        <label className="font-semibold text-slate-700 block mb-1">
-                          Nominal Transfer (Rp)
-                        </label>
-                        <Input
-                          type="number"
-                          min={0}
-                          step="1000"
-                          value={proofAmount}
-                          onChange={(e) => setProofAmount(Number(e.target.value) || 0)}
-                          className="h-9 font-mono text-xs"
+                    {proofPreview && (
+                      <div className="flex items-center gap-3 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50">
+                        <img
+                          src={proofPreview}
+                          alt="Preview bukti pembayaran"
+                          className="w-16 h-16 rounded-lg object-contain bg-white border border-slate-200 shrink-0"
                         />
+                        <div className="text-[11px] text-emerald-800 font-semibold">
+                          Foto siap dikirim
+                          {proofMeta && (
+                            <span className="block font-normal text-emerald-700 mt-0.5">
+                              Kompres otomatis: {proofMeta.origKb} KB &rarr; {proofMeta.compKb} KB (&lt; 1 MB)
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div>
-                        <label className="font-semibold text-slate-700 block mb-1">
-                          Catatan (Opsional)
-                        </label>
-                        <Input
-                          value={proofNotes}
-                          onChange={(e) => setProofNotes(e.target.value)}
-                          placeholder="Mis. Transfer BCA a/n Gigin"
-                          className="h-9 text-xs"
-                        />
-                      </div>
-                    </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-800 block">
+                      Catatan untuk Developer (Opsional)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={proofNotes}
+                      onChange={(e) => setProofNotes(e.target.value)}
+                      placeholder="Contoh: Sudah bayar via BCA Mobile QRIS a.n. ..."
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 resize-y"
+                    />
                   </div>
                 </div>
 
                 <Button
                   type="submit"
-                  disabled={uploadingProof || !proofPreview}
-                  className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                  disabled={uploadingProof}
+                  className="w-full h-12 rounded-xl bg-[#d4a84f] hover:bg-[#c3963c] text-slate-950 font-extrabold text-xs sm:text-sm shadow-sm transition-colors"
                 >
                   {uploadingProof ? (
                     <>
-                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                      Mengirim Bukti Transfer...
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Mengirim Request Token...
                     </>
                   ) : (
                     <>
-                      <Upload className="w-4 h-4 mr-1.5" />
-                      Kirim Bukti Transfer ke Developer
+                      <Send className="w-4 h-4 mr-2" />
+                      Kirim Request Token ({activePackage.days} Hari &mdash; {formatRupiah(activePackage.promo)})
                     </>
                   )}
                 </Button>
               </form>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Manual Token Input Card */}
         <Card className="bg-white border-slate-200">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-indigo-600" />
-              3. Input Token Akses Manual (+30 Hari)
+              Aktivasi Token Akses Manual
             </CardTitle>
             <CardDescription className="text-xs">
               Jika Anda menerima kode token secara langsung atau ingin memasukkan kode token hasil persetujuan, tempelkan di sini.
@@ -651,17 +737,24 @@ function SubscriptionContent() {
                   key={p.id}
                   className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row gap-3"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setZoomUrl(p.imageUrl)}
-                    className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
-                    title="Lihat foto bukti transfer"
-                  >
-                    <img src={p.imageUrl} alt="Bukti transfer" className="w-full h-full object-contain" />
-                    <span className="absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/70 text-white">
-                      <Eye className="w-3 h-3" />
-                    </span>
-                  </button>
+                  {p.imageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setZoomUrl(p.imageUrl!)}
+                      className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
+                      title="Lihat foto bukti transfer"
+                    >
+                      <img src={p.imageUrl} alt="Bukti transfer" className="w-full h-full object-contain" />
+                      <span className="absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/70 text-white">
+                        <Eye className="w-3 h-3" />
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="w-20 h-20 rounded-xl border border-dashed border-slate-300 bg-white shrink-0 flex flex-col items-center justify-center text-slate-400 p-1 text-center">
+                      <Receipt className="w-5 h-5 mb-0.5 text-slate-300" />
+                      <span className="text-[9px] leading-tight">Tanpa Foto</span>
+                    </div>
+                  )}
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">

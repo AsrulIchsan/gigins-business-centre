@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
         const linked = p.issuedTokenId ? tokenMap.get(p.issuedTokenId) : undefined;
         return {
           ...p,
-          imageUrl: `/api/subscription/proof-image/${p.id}`,
+          imageUrl: p.proofSizeBytes > 0 ? `/api/subscription/proof-image/${p.id}` : null,
           issuedTokenMasked: linked?.codeMasked ?? null,
           issuedTokenStatus: linked?.status ?? null,
           issuedTokenRedeemedAt: linked?.redeemedAt ?? null,

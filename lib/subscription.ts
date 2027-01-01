@@ -18,6 +18,8 @@ export interface SubscriptionConfig {
   enabled: boolean;
   originalPriceRupiah: number;
   priceRupiah: number;
+  yearlyOriginalPriceRupiah: number;
+  yearlyPriceRupiah: number;
   qrisImageUrl: string;
   paymentNote: string;
   whatsappContact: string;
@@ -51,6 +53,8 @@ export interface SubscriptionAccessStatus {
   totalDaysAdded: number;
   originalPriceRupiah: number;
   priceRupiah: number;
+  yearlyOriginalPriceRupiah: number;
+  yearlyPriceRupiah: number;
   hasQris: boolean;
   qrisImageUrl: string;
   paymentNote: string;
@@ -61,9 +65,11 @@ const DEFAULT_CONFIG: SubscriptionConfig = {
   enabled: false,
   originalPriceRupiah: 749000,
   priceRupiah: 499000,
+  yearlyOriginalPriceRupiah: 7499000,
+  yearlyPriceRupiah: 4999000,
   qrisImageUrl: "",
   paymentNote:
-    "Scan QRIS di atas lalu kirim bukti pembayaran ke Developer untuk mendapatkan token akses 30 hari.",
+    "Scan QRIS di atas lalu kirim bukti pembayaran ke Developer untuk mendapatkan token akses sesuai paket.",
   whatsappContact: "",
   updatedAt: new Date(0).toISOString(),
 };
@@ -188,6 +194,10 @@ export async function getSubscriptionAccessStatus(
     totalDaysAdded: Number(state.totalDaysAdded || 0),
     originalPriceRupiah: Number(config.originalPriceRupiah ?? DEFAULT_CONFIG.originalPriceRupiah),
     priceRupiah: Number(config.priceRupiah || 0),
+    yearlyOriginalPriceRupiah: Number(
+      config.yearlyOriginalPriceRupiah ?? DEFAULT_CONFIG.yearlyOriginalPriceRupiah
+    ),
+    yearlyPriceRupiah: Number(config.yearlyPriceRupiah ?? DEFAULT_CONFIG.yearlyPriceRupiah),
     hasQris: Boolean(config.qrisImageUrl),
     qrisImageUrl: config.qrisImageUrl || "",
     paymentNote: config.paymentNote || DEFAULT_CONFIG.paymentNote,
@@ -271,6 +281,14 @@ export async function saveSubscriptionConfig(
       patch.priceRupiah !== undefined
         ? Math.max(0, Math.round(Number(patch.priceRupiah) || 0))
         : current.priceRupiah,
+    yearlyOriginalPriceRupiah:
+      patch.yearlyOriginalPriceRupiah !== undefined
+        ? Math.max(0, Math.round(Number(patch.yearlyOriginalPriceRupiah) || 0))
+        : Number(current.yearlyOriginalPriceRupiah ?? DEFAULT_CONFIG.yearlyOriginalPriceRupiah),
+    yearlyPriceRupiah:
+      patch.yearlyPriceRupiah !== undefined
+        ? Math.max(0, Math.round(Number(patch.yearlyPriceRupiah) || 0))
+        : Number(current.yearlyPriceRupiah ?? DEFAULT_CONFIG.yearlyPriceRupiah),
     qrisImageUrl: patch.qrisImageUrl !== undefined ? patch.qrisImageUrl : current.qrisImageUrl,
     paymentNote: patch.paymentNote !== undefined ? patch.paymentNote : current.paymentNote,
     whatsappContact:

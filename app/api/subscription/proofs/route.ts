@@ -17,8 +17,8 @@ const MAX_BYTES = 1024 * 1024;
 const DATA_URL_RE = /^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
 
 const submitSchema = z.object({
-  proofDataUrl: z.string().min(30, "Foto bukti transfer wajib diunggah.").max(1_600_000, "Ukuran foto melebihi batas 1 MB."),
-  amountRupiah: z.number().int().nonnegative().max(100_000_000).optional(),
+  plan: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
+  proofDataUrl: z.string().max(1_600_000, "Ukuran foto melebihi batas 1 MB.").optional().default(""),
   notes: z.string().trim().max(400).optional(),
 });
 
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
         const linked = p.issuedTokenId ? statusMap.get(p.issuedTokenId) : undefined;
         return {
           ...p,
-          imageUrl: `/api/subscription/proof-image/${p.id}`,
+          imageUrl: p.proofSizeBytes > 0 ? `/api/subscription/proof-image/${p.id}` : null,
           // Only reveal the issued token code when APPROVED
           issuedTokenCode: p.status === "APPROVED" ? p.issuedTokenCode : null,
           issuedTokenStatus: linked?.status ?? null,
@@ -119,19 +119,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const match = DATA_URL_RE.exec(parsed.data.proofDataUrl);
-    if (!match) {
-      return NextResponse.json(
-        { success: false, message: "Format foto bukti transfer harus JPG, PNG, atau WebP." },
-        { status: 400 }
-      );
-    }
-    const sizeBytes = Buffer.byteLength(match[1], "base64");
-    if (sizeBytes <= 0 || sizeBytes >= MAX_BYTES) {
-      return NextResponse.json(
-        { success: false, message: "Ukuran foto bukti transfer harus di bawah 1 MB." },
-        { status: 400 }
-      );
+    const rawDataUrl = (parsed.data.proofDataUrl || "").trim();
+    let sizeBytes = 0;
+    if (rawDataUrl) {
+      const match = DATA_URL_RE.exec(rawDataUrl);
+      if (!match) {
+        return NextResponse.json(
+          { success: false, message: "Format foto bukti transfer harus JPG, PNG, atau WebP." },
+          { status: 400 }
+        );
+      }
+      sizeBytes = Buffer.byteLength(match[1], "base64");
+      if (sizeBytes <= 0 || sizeBytes >= MAX_BYTES) {
+        return NextResponse.json(
+          { success: false, message: "Ukuran foto bukti transfer harus di bawah 1 MB." },
+          { status: 400 }
+        );
+      }
     }
 
     // Anti-spam: limit pending submissions per user
@@ -142,27 +146,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Masih ada 3 bukti transfer yang menunggu verifikasi Developer. Harap tunggu konfirmasi terlebih dahulu.",
+          message: "Masih ada 3 request token yang menunggu verifikasi Developer. Harap tunggu konfirmasi terlebih dahulu.",
         },
         { status: 429 }
       );
     }
 
     const sub = await getSubscriptionAccessStatus();
-    const amountRupiah =
-      parsed.data.amountRupiah !== undefined && parsed.data.amountRupiah > 0
-        ? parsed.data.amountRupiah
-        : sub.priceRupiah;
+    // Server-authoritative package pricing & duration (never trust client-submitted price)
+    const isYearly = parsed.data.plan === "YEARLY";
+    const amountRupiah = isYearly ? sub.yearlyPriceRupiah : sub.priceRupiah;
+    const requestedDuration = isYearly ? 365 : 30;
 
     const created = await prisma.subscriptionPaymentProof.create({
       data: {
         submittedById: session.user.id,
         submittedByName: session.user.name,
         amountRupiah,
-        proofDataUrl: parsed.data.proofDataUrl,
+        proofDataUrl: rawDataUrl,
         proofSizeBytes: sizeBytes,
         notes: parsed.data.notes || null,
         status: "PENDING",
+        issuedDuration: requestedDuration,
       },
       select: {
         id: true,
@@ -171,16 +176,17 @@ export async function POST(request: NextRequest) {
         proofSizeBytes: true,
         notes: true,
         status: true,
+        issuedDuration: true,
         createdAt: true,
       },
     });
 
     return NextResponse.json({
       success: true,
-      message: "Bukti transfer berhasil dikirim! Menunggu verifikasi & persetujuan Developer.",
+      message: `Request token ${requestedDuration} hari (${isYearly ? "1 Tahun" : "1 Bulan"}) berhasil dikirim! Menunggu verifikasi & persetujuan Developer.`,
       proof: {
         ...created,
-        imageUrl: `/api/subscription/proof-image/${created.id}`,
+        imageUrl: created.proofSizeBytes > 0 ? `/api/subscription/proof-image/${created.id}` : null,
       },
     });
   } catch (err: any) {

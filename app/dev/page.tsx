@@ -59,6 +59,8 @@ interface SubscriptionStatus {
   totalDaysAdded: number;
   originalPriceRupiah: number;
   priceRupiah: number;
+  yearlyOriginalPriceRupiah: number;
+  yearlyPriceRupiah: number;
   hasQris: boolean;
   qrisImageUrl: string;
   paymentNote: string;
@@ -125,6 +127,8 @@ export default function DevConsolePage() {
   // QRIS & Billing config form
   const [originalPriceRupiah, setOriginalPriceRupiah] = useState(749000);
   const [priceRupiah, setPriceRupiah] = useState(499000);
+  const [yearlyOriginalPriceRupiah, setYearlyOriginalPriceRupiah] = useState(7499000);
+  const [yearlyPriceRupiah, setYearlyPriceRupiah] = useState(4999000);
   const [whatsappContact, setWhatsappContact] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
   const [qrisPreview, setQrisPreview] = useState("");
@@ -151,6 +155,10 @@ export default function DevConsolePage() {
         if (data.counts) setCounts(data.counts);
         setOriginalPriceRupiah(Number(data.subscription?.originalPriceRupiah ?? 749000));
         setPriceRupiah(Number(data.subscription?.priceRupiah || 0));
+        setYearlyOriginalPriceRupiah(
+          Number(data.subscription?.yearlyOriginalPriceRupiah ?? 7499000)
+        );
+        setYearlyPriceRupiah(Number(data.subscription?.yearlyPriceRupiah ?? 4999000));
         setWhatsappContact(data.subscription?.whatsappContact || "");
         setPaymentNote(data.subscription?.paymentNote || "");
         setQrisPreview(data.subscription?.qrisImageUrl || "");
@@ -229,6 +237,8 @@ export default function DevConsolePage() {
         body: JSON.stringify({
           originalPriceRupiah: Number(originalPriceRupiah || 0),
           priceRupiah: Number(priceRupiah || 0),
+          yearlyOriginalPriceRupiah: Number(yearlyOriginalPriceRupiah || 0),
+          yearlyPriceRupiah: Number(yearlyPriceRupiah || 0),
           whatsappContact: whatsappContact.trim(),
           paymentNote: paymentNote.trim(),
           qrisImageUrl: qrisPreview,
@@ -766,7 +776,7 @@ export default function DevConsolePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-slate-300 font-semibold block mb-1">
-                      Harga Normal / Coret (Rp)
+                      1 Bulan (30 Hr) — Harga Normal (Rp)
                     </label>
                     <Input
                       type="number"
@@ -779,7 +789,7 @@ export default function DevConsolePage() {
                   </div>
                   <div>
                     <label className="text-slate-300 font-semibold block mb-1">
-                      Harga Promo / 30 Hari (Rp)
+                      1 Bulan (30 Hr) — Harga Promo (Rp)
                     </label>
                     <Input
                       type="number"
@@ -790,25 +800,70 @@ export default function DevConsolePage() {
                       className="bg-slate-950 border-emerald-600/60 text-emerald-300 font-mono font-bold h-9"
                     />
                   </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
-                  <div className="flex flex-col items-start leading-tight">
-                    <span className="text-[10px] text-slate-500 mb-0.5">Preview di akun Owner:</span>
-                    {originalPriceRupiah > priceRupiah && (
-                      <span className="text-[11px] text-slate-400 line-through font-mono leading-none">
-                        {formatRupiah(originalPriceRupiah)}
-                      </span>
-                    )}
-                    <span className="text-base font-black text-emerald-400 font-mono leading-tight mt-0.5">
-                      {formatRupiah(priceRupiah)}
-                      <span className="text-[10px] font-semibold text-slate-400 ml-1">/ 30 hari</span>
-                    </span>
+                  <div>
+                    <label className="text-slate-300 font-semibold block mb-1">
+                      1 Tahun (365 Hr) — Harga Normal (Rp)
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={yearlyOriginalPriceRupiah}
+                      onChange={(e) => setYearlyOriginalPriceRupiah(Number(e.target.value) || 0)}
+                      className="bg-slate-950 border-slate-700 text-slate-300 font-mono h-9"
+                    />
                   </div>
-                  {originalPriceRupiah > priceRupiah && (
-                    <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
-                      Hemat {Math.round(((originalPriceRupiah - priceRupiah) / originalPriceRupiah) * 100)}%
-                    </Badge>
-                  )}
+                  <div>
+                    <label className="text-slate-300 font-semibold block mb-1">
+                      1 Tahun (365 Hr) — Harga Promo (Rp)
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={yearlyPriceRupiah}
+                      onChange={(e) => setYearlyPriceRupiah(Number(e.target.value) || 0)}
+                      className="bg-slate-950 border-amber-500/60 text-amber-300 font-mono font-bold h-9"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex flex-col items-start leading-tight">
+                      <span className="text-[10px] text-amber-400 font-bold mb-0.5">1 Bulan • 30 Hari</span>
+                      {originalPriceRupiah > priceRupiah && (
+                        <span className="text-[10px] text-slate-400 line-through font-mono leading-none">
+                          {formatRupiah(originalPriceRupiah)}
+                        </span>
+                      )}
+                      <span className="text-sm font-black text-emerald-400 font-mono leading-tight mt-0.5">
+                        {formatRupiah(priceRupiah)}
+                      </span>
+                    </div>
+                    {originalPriceRupiah > priceRupiah && (
+                      <Badge className="bg-amber-500 text-slate-950 text-[9px] font-bold">
+                        PROMO
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex flex-col items-start leading-tight">
+                      <span className="text-[10px] text-amber-400 font-bold mb-0.5">1 Tahun • 365 Hari</span>
+                      {yearlyOriginalPriceRupiah > yearlyPriceRupiah && (
+                        <span className="text-[10px] text-slate-400 line-through font-mono leading-none">
+                          {formatRupiah(yearlyOriginalPriceRupiah)}
+                        </span>
+                      )}
+                      <span className="text-sm font-black text-emerald-400 font-mono leading-tight mt-0.5">
+                        {formatRupiah(yearlyPriceRupiah)}
+                      </span>
+                    </div>
+                    {yearlyOriginalPriceRupiah > yearlyPriceRupiah && (
+                      <Badge className="bg-amber-500 text-slate-950 text-[9px] font-bold">
+                        PROMO
+                      </Badge>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">

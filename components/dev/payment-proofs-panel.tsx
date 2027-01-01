@@ -33,7 +33,7 @@ interface DevProofItem {
   issuedTokenStatus: "UNUSED" | "REDEEMED" | "REVOKED" | null;
   issuedDuration: number;
   createdAt: string;
-  imageUrl: string;
+  imageUrl: string | null;
 }
 
 function formatWib(iso?: string | null): string {
@@ -91,7 +91,8 @@ export function DevPaymentProofsPanel({
   }, [loadProofs]);
 
   const handleAction = async (proof: DevProofItem, action: "APPROVE" | "REJECT") => {
-    const durationDays = Math.min(365, Math.max(1, Number(durations[proof.id] ?? 30) || 30));
+    const defaultDur = proof.issuedDuration > 0 ? proof.issuedDuration : 30;
+    const durationDays = Math.min(365, Math.max(1, Number(durations[proof.id] ?? defaultDur) || defaultDur));
     const reviewNotes = (notesMap[proof.id] || "").trim() || undefined;
 
     const msg =
@@ -203,22 +204,29 @@ export function DevPaymentProofsPanel({
                   className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col md:flex-row gap-4"
                 >
                   {/* Proof Thumbnail */}
-                  <button
-                    type="button"
-                    onClick={() => setPreviewUrl(p.imageUrl)}
-                    className="relative w-full md:w-32 h-32 rounded-xl overflow-hidden border border-slate-700 bg-slate-900 shrink-0 group"
-                    title="Klik untuk perbesar foto bukti transfer"
-                  >
-                    <img
-                      src={p.imageUrl}
-                      alt={`Bukti transfer ${p.submittedByName}`}
-                      loading="lazy"
-                      className="w-full h-full object-contain bg-white"
-                    />
-                    <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                      <Eye className="w-3 h-3" /> Zoom
-                    </span>
-                  </button>
+                  {p.imageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewUrl(p.imageUrl!)}
+                      className="relative w-full md:w-32 h-32 rounded-xl overflow-hidden border border-slate-700 bg-slate-900 shrink-0 group"
+                      title="Klik untuk perbesar foto bukti transfer"
+                    >
+                      <img
+                        src={p.imageUrl}
+                        alt={`Bukti transfer ${p.submittedByName}`}
+                        loading="lazy"
+                        className="w-full h-full object-contain bg-white"
+                      />
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[10px] inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                        <Eye className="w-3 h-3" /> Zoom
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="w-full md:w-32 h-24 md:h-32 rounded-xl border border-dashed border-slate-700 bg-slate-900/70 shrink-0 flex flex-col items-center justify-center text-slate-500 p-2 text-center">
+                      <Receipt className="w-6 h-6 mb-1 text-slate-600" />
+                      <span className="text-[10px] leading-tight">Tanpa Foto Bukti</span>
+                    </div>
+                  )}
 
                   {/* Details & Controls */}
                   <div className="flex-1 min-w-0 space-y-2">
@@ -230,10 +238,15 @@ export function DevPaymentProofsPanel({
                             {formatRupiah(p.amountRupiah)}
                           </span>
                         </p>
-                        <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                        <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1 mt-0.5">
                           <Clock className="w-3 h-3" />
-                          Dikirim {formatWib(p.createdAt)} &bull;{" "}
-                          {Math.round((p.proofSizeBytes || 0) / 1024)} KB
+                          Dikirim {formatWib(p.createdAt)} &bull; Paket{" "}
+                          <strong className="text-cyan-300">
+                            {p.issuedDuration >= 365 ? "1 Tahun (365 Hr)" : `${p.issuedDuration || 30} Hari`}
+                          </strong>
+                          {p.proofSizeBytes > 0 && (
+                            <> &bull; {Math.round(p.proofSizeBytes / 1024)} KB</>
+                          )}
                         </p>
                       </div>
 
@@ -269,11 +282,11 @@ export function DevPaymentProofsPanel({
                               type="number"
                               min={1}
                               max={365}
-                              value={durations[p.id] ?? 30}
+                              value={durations[p.id] ?? (p.issuedDuration || 30)}
                               onChange={(e) =>
                                 setDurations((prev) => ({
                                   ...prev,
-                                  [p.id]: Number(e.target.value) || 30,
+                                  [p.id]: Number(e.target.value) || p.issuedDuration || 30,
                                 }))
                               }
                               className="h-8 bg-slate-900 border-slate-700 text-white font-mono text-xs"
