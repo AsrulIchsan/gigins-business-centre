@@ -111,6 +111,12 @@ function isLowStockProduct(p: MasterProduct): boolean {
   return stock < 3 || (min > 0 && stock <= min);
 }
 
+// Untuk SPB / Pesanan PBF: satuan Strip dari database otomatis diubah ke Box
+function resolveSpUnit(raw?: string | null): string {
+  const u = (raw || "").trim() || "Pcs";
+  return u.toLowerCase() === "strip" ? "Box" : u;
+}
+
 function normalizeWaPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (!digits) return "";
@@ -301,7 +307,7 @@ export default function InventoryPesananPage() {
         productId: p.id,
         sku: p.sku || p.barcode || null,
         name: p.name,
-        unit: p.units?.[0]?.unitName || p.baseUnit || "Pcs",
+        unit: resolveSpUnit(p.units?.[0]?.unitName || p.baseUnit),
         qty: 1,
         currentStock: p.totalStock,
         notes: "",
@@ -341,7 +347,7 @@ export default function InventoryPesananPage() {
         productId: p.id,
         sku: p.sku || p.barcode || null,
         name: p.name,
-        unit: p.units?.[0]?.unitName || p.baseUnit || "Pcs",
+        unit: resolveSpUnit(p.units?.[0]?.unitName || p.baseUnit),
         qty: 1,
         currentStock: p.totalStock,
         notes: "",
@@ -913,7 +919,7 @@ export default function InventoryPesananPage() {
                   {visibleProducts.map((p) => {
                     const checked = checkedIds.has(p.id);
                     const low = isLowStockProduct(p);
-                    const unit = p.units?.[0]?.unitName || p.baseUnit || "Pcs";
+                    const unit = resolveSpUnit(p.units?.[0]?.unitName || p.baseUnit);
                     const inList = items.find((it) => it.productId === p.id);
                     return (
                       <div
