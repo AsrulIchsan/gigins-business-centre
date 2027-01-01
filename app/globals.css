@@ -2,19 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 
-  Default 125% Scale Optimization
-  Memperbesar seluruh antarmuka web sebesar 125% untuk kenyamanan membaca di monitor kasir & desktop
-*/
+/* Default 100% Scale */
 html {
-  zoom: 1.25;
+  zoom: 1;
   -webkit-text-size-adjust: 100%;
-}
-
-@media (max-width: 768px) {
-  html {
-    zoom: 1; /* Di layar smartphone HP tetap 100% agar pas dengan lebar layar */
-  }
 }
 
 @layer base {
