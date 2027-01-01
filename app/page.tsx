@@ -52,6 +52,21 @@ export default function DashboardPage() {
     productCount: 0,
   });
   const [onlineOrders, setOnlineOrders] = useState<Array<any>>([]);
+  const [lowStockItems, setLowStockItems] = useState<Array<{
+    id: string;
+    name: string;
+    category: string;
+    totalStock: number;
+    baseUnit: string;
+  }>>([]);
+  const [bestSellers, setBestSellers] = useState<Array<{
+    productId: string;
+    productName: string;
+    baseUnit: string;
+    totalQtySold: number;
+    totalRevenue: number;
+    currentStock: number;
+  }>>([]);
 
   useEffect(() => {
     const slug = activeBusiness.slug;
@@ -82,8 +97,41 @@ export default function DashboardPage() {
           }
         })
         .catch(() => setOnlineOrders([]));
+      setLowStockItems([]);
+      setBestSellers([]);
     } else {
       setOnlineOrders([]);
+      fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const list = Array.isArray(d?.products) ? d.products : [];
+          const low = list
+            .filter((p: any) => Number(p.totalStock ?? 0) < 3 || (Number(p.minStock || 0) > 0 && Number(p.totalStock ?? 0) <= Number(p.minStock)))
+            .sort((a: any, b: any) => Number(a.totalStock) - Number(b.totalStock))
+            .slice(0, 6)
+            .map((p: any) => ({
+              id: p.id,
+              name: p.name,
+              category: p.category || "-",
+              totalStock: Number(p.totalStock ?? 0),
+              baseUnit: p.baseUnit || p.units?.[0]?.unitName || "Pcs",
+            }));
+          setLowStockItems(low);
+        })
+        .catch(() => setLowStockItems([]));
+
+      fetch(`/api/laporan/fast-moving?businessSlug=${encodeURIComponent(slug)}&days=7&limit=6`, {
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.success && Array.isArray(d.items)) {
+            setBestSellers(d.items);
+          } else {
+            setBestSellers([]);
+          }
+        })
+        .catch(() => setBestSellers([]));
     }
   }, [activeBusiness.slug, isPharmacy]);
 
@@ -96,7 +144,6 @@ export default function DashboardPage() {
     label: string;
     badgeColor: string;
   }> = [];
-  const lowStockItems: Array<any> = [];
 
   return (
     <>
@@ -403,16 +450,35 @@ export default function DashboardPage() {
                     : "Mainan terlaris dengan stok rak kritis yang perlu segera dipesan ulang ke distributor"}
                 </CardDescription>
               </div>
-              <Link href={bHref("/pembelian/po")}>
+              <Link href={bHref(isOwner ? "/inventory/pesanan" : "/master/obat")}>
                 <Button variant="outline" size="sm" className="text-xs">
-                  Buat PO
+                  {isOwner ? "Buat SP" : "Cek Stok"}
                 </Button>
               </Link>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-slate-400 py-6 text-center">
-                Belum ada produk dengan stok menipis.
-              </p>
+              {lowStockItems.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  Semua stok produk saat ini aman (&ge; 3).
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {lowStockItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-xl border border-amber-200/80 bg-amber-50/40 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-xs text-slate-800 truncate">{item.name}</p>
+                        <p className="text-[10px] text-slate-500">{item.category}</p>
+                      </div>
+                      <span className={`text-[11px] font-bold font-mono px-2.5 py-0.5 rounded-full shrink-0 ${item.totalStock <= 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>
+                        Sisa {item.totalStock} {item.baseUnit}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
@@ -454,15 +520,13 @@ export default function DashboardPage() {
                             variant={
                               order.channel === "WEBSTORE_INTERNAL" || order.channel === "WEBSTORE"
                                 ? "cyan"
-                                : order.channel === "KLIKDOKTER"
-                                ? "success"
                                 : "secondary"
                             }
                             className="text-[9px]"
                           >
                             {order.channel === "WEBSTORE_INTERNAL"
                               ? "WEBSTORE TAMANSARI"
-                              : order.channel}
+                              : "PESANAN ONLINE"}
                           </Badge>
                           <span className="font-mono text-[10px] text-slate-400">
                             {order.orderNumber}
@@ -510,9 +574,35 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-slate-400 py-6 text-center">
-                Belum ada data penjualan produk.
-              </p>
+              {bestSellers.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  Belum ada data penjualan 7 hari terakhir.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {bestSellers.map((item, idx) => (
+                    <div
+                      key={item.productId}
+                      className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-full bg-orange-100 text-orange-800 text-[11px] font-bold flex items-center justify-center shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-xs text-slate-800 truncate">{item.productName}</p>
+                          <p className="text-[10px] text-slate-500 font-mono">
+                            Terjual {item.totalQtySold} {item.baseUnit} &bull; Stok {item.currentStock}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold font-mono text-emerald-700 shrink-0">
+                        {formatRupiah(item.totalRevenue)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

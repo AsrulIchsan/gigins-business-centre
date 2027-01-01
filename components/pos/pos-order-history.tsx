@@ -61,7 +61,7 @@ export interface UnifiedOrder {
   id: string;
   orderNumber: string;
   sourceType: "POS" | "ONLINE";
-  channel: "POS_OFFLINE" | "WEBSTORE_INTERNAL" | "KLIKDOKTER" | "MARKETPLACE" | string;
+  channel: "POS_OFFLINE" | "WEBSTORE_INTERNAL" | string;
   channelLabel: string;
   customerName: string;
   phone?: string;
@@ -378,10 +378,6 @@ export default function PosOrderHistory({
         channelLabel:
           ord.channel === "WEBSTORE_INTERNAL"
             ? "Webstore Apotik Tamansari"
-            : ord.channel === "KLIKDOKTER"
-            ? "KlikDokter Merchant"
-            : ord.channel === "MARKETPLACE"
-            ? "Marketplace (Shopee/Tokopedia)"
             : ord.channelLabel || "Pesanan Online",
         customerName: ord.customerName || "Pelanggan Online",
         phone: ord.phone,
@@ -499,8 +495,6 @@ export default function PosOrderHistory({
   const countTotal = periodOrders.length;
   const countPOS = periodOrders.filter((o) => o.sourceType === "POS").length;
   const countInternal = periodOrders.filter((o) => o.channel === "WEBSTORE_INTERNAL").length;
-  const countKlikDokter = periodOrders.filter((o) => o.channel === "KLIKDOKTER").length;
-  const countMarketplace = periodOrders.filter((o) => o.channel === "MARKETPLACE").length;
 
   const countPendingOnline = periodOrders.filter(
     (o) => o.sourceType === "ONLINE" && o.status === "PENDING"
@@ -785,7 +779,7 @@ export default function PosOrderHistory({
               </div>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pantau seluruh transaksi kasir offline, pesanan webstore apotek, KlikDokter, & marketplace secara real-time.
+              Pantau seluruh transaksi kasir offline &amp; pesanan webstore secara real-time.
             </p>
           </div>
 
@@ -1034,36 +1028,6 @@ export default function PosOrderHistory({
               {countInternal}
             </span>
           </button>
-
-          <button
-            onClick={() => setChannelFilter("KLIKDOKTER")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-              channelFilter === "KLIKDOKTER"
-                ? "bg-blue-700 text-white shadow-xs"
-                : "bg-blue-50 text-blue-800 hover:bg-blue-100 border border-blue-200"
-            }`}
-          >
-            <Pill className="w-3.5 h-3.5" />
-            <span>KlikDokter</span>
-            <span className="bg-blue-800/20 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-              {countKlikDokter}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setChannelFilter("MARKETPLACE")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
-              channelFilter === "MARKETPLACE"
-                ? "bg-orange-700 text-white shadow-xs"
-                : "bg-orange-50 text-orange-800 hover:bg-orange-100 border border-orange-200"
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Marketplace</span>
-            <span className="bg-orange-800/20 text-[10px] px-1.5 py-0.2 rounded-full font-mono">
-              {countMarketplace}
-            </span>
-          </button>
         </div>
 
         {/* Status Filter & Search Input */}
@@ -1181,15 +1145,10 @@ export default function PosOrderHistory({
                         <Globe className="w-3 h-3" />
                         WEBSTORE APOTIK
                       </Badge>
-                    ) : order.channel === "KLIKDOKTER" ? (
-                      <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] gap-1 py-0.5">
-                        <Pill className="w-3 h-3" />
-                        KLIKDOKTER
-                      </Badge>
                     ) : (
-                      <Badge className="bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] gap-1 py-0.5">
+                      <Badge className="bg-slate-600 hover:bg-slate-700 text-white font-bold text-[11px] gap-1 py-0.5">
                         <ShoppingBag className="w-3 h-3" />
-                        MARKETPLACE
+                        PESANAN ONLINE
                       </Badge>
                     )}
 

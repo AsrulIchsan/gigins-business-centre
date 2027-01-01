@@ -722,7 +722,7 @@ export default function MasterDataPage() {
             {canViewHpp && <option value="PROFIT_PCT_ASC">Margin (%): Terendah</option>}
             <option value="STOCK_DESC">Stok: Terbanyak</option>
             <option value="STOCK_ASC">Stok: Terdikit</option>
-            <option value="EXP_ASC">Expired: Terdekat</option>
+            {isPharmacy && <option value="EXP_ASC">Expired: Terdekat</option>}
             <option value="LOC_ASC">Lokasi Rak: A → Z</option>
           </select>
         </div>
@@ -731,7 +731,9 @@ export default function MasterDataPage() {
             { key: "ALL", label: "Semua" },
             { key: "LOW", label: "Menipis" },
             { key: "NEG", label: "Negatif" },
-            { key: "EXP90", label: `Segera ED${stats.expSoonCount > 0 ? ` (${stats.expSoonCount})` : ""}` },
+            ...(isPharmacy
+              ? [{ key: "EXP90", label: `Segera ED${stats.expSoonCount > 0 ? ` (${stats.expSoonCount})` : ""}` }]
+              : []),
           ].map((f) => (
             <button
               key={f.key}
@@ -783,7 +785,7 @@ export default function MasterDataPage() {
             <span className="font-mono font-bold">&rarr;</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[1080px]">
+            <table className={`w-full text-left text-xs ${isPharmacy ? "min-w-[1080px]" : "min-w-[920px]"}`}>
               <thead className="bg-slate-50 border-b text-slate-500 font-semibold uppercase text-[10px]">
                 <tr>
                   <th className="p-3">Produk &amp; SKU</th>
@@ -791,7 +793,7 @@ export default function MasterDataPage() {
                   <th className="p-3">{isPharmacy ? "Lokasi Obat" : "Lokasi Produk"}</th>
                   <th className="p-3">Satuan</th>
                   <th className="p-3">Batch &amp; Tgl Beli</th>
-                  <th className="p-3">Expired</th>
+                  {isPharmacy && <th className="p-3">Expired</th>}
                   {canViewHpp && <th className="p-3 text-right">HPP (Rp)</th>}
                   <th className="p-3 text-right">Harga Jual (Rp)</th>
                   {canViewHpp && <th className="p-3 text-right">Keuntungan</th>}
@@ -802,7 +804,7 @@ export default function MasterDataPage() {
               <tbody className="divide-y text-slate-700">
                 {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={canEdit ? 11 : 8} className="p-8 text-center text-slate-400">
+                    <td colSpan={isPharmacy ? (canEdit ? 11 : 8) : (canEdit ? 10 : 7)} className="p-8 text-center text-slate-400">
                       Produk tidak ditemukan.
                     </td>
                   </tr>
@@ -933,20 +935,22 @@ export default function MasterDataPage() {
                             <span className="text-[11px] text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="p-3 whitespace-nowrap">
-                          {primaryBatch && expBadge ? (
-                            <div className="space-y-0.5">
-                              <div className="font-mono text-[11px] font-bold text-slate-800">
-                                {formatDateShort(primaryBatch.expiredDate)}
+                        {isPharmacy && (
+                          <td className="p-3 whitespace-nowrap">
+                            {primaryBatch && expBadge ? (
+                              <div className="space-y-0.5">
+                                <div className="font-mono text-[11px] font-bold text-slate-800">
+                                  {formatDateShort(primaryBatch.expiredDate)}
+                                </div>
+                                <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded ${expBadge.cls}`}>
+                                  {expBadge.text}
+                                </span>
                               </div>
-                              <span className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded ${expBadge.cls}`}>
-                                {expBadge.text}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">-</span>
-                          )}
-                        </td>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">-</span>
+                            )}
+                          </td>
+                        )}
                         {canViewHpp && (
                           <td className="p-3 text-right font-mono text-slate-600 whitespace-nowrap">
                             {formatRupiah(buy)}
@@ -1032,10 +1036,14 @@ export default function MasterDataPage() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <Pencil className="h-4 w-4 text-emerald-600" />
-                Edit Produk — Harga, HPP, Batch &amp; Expired
+                {isPharmacy
+              ? "Edit Produk — Harga, HPP, Batch & Expired"
+              : "Edit Produk — Harga, HPP, Batch & Stok"}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Kelola harga jual/HPP serta tambah, edit, kurangi, atau hapus batch (tanggal beli &amp; expired). Total stok dihitung otomatis dari jumlah seluruh batch.
+                {isPharmacy
+              ? "Kelola harga jual/HPP serta tambah, edit, kurangi, atau hapus batch (tanggal beli & expired). Total stok dihitung otomatis dari jumlah seluruh batch."
+              : "Kelola harga jual/HPP serta tambah, edit, kurangi, atau hapus stok/batch. Total stok dihitung otomatis dari jumlah seluruh batch."}
               </DialogDescription>
             </DialogHeader>
 
@@ -1264,7 +1272,7 @@ export default function MasterDataPage() {
                                 className="h-8 text-[11px] font-mono"
                               />
                             </div>
-                            <div className="sm:col-span-3">
+                            <div className={isPharmacy ? "sm:col-span-3" : "sm:col-span-4"}>
                               <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
                                 Tgl Beli
                               </label>
@@ -1277,19 +1285,21 @@ export default function MasterDataPage() {
                                 className="h-8 text-[11px] font-mono px-2"
                               />
                             </div>
-                            <div className="sm:col-span-3">
-                              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
-                                Tgl Expired
-                              </label>
-                              <Input
-                                type="date"
-                                value={batch.expiredDate}
-                                onChange={(e) =>
-                                  handleUpdateBatchField(batch.localKey, "expiredDate", e.target.value)
-                                }
-                                className="h-8 text-[11px] font-mono px-2"
-                              />
-                            </div>
+                            {isPharmacy && (
+                              <div className="sm:col-span-3">
+                                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
+                                  Tgl Expired
+                                </label>
+                                <Input
+                                  type="date"
+                                  value={batch.expiredDate}
+                                  onChange={(e) =>
+                                    handleUpdateBatchField(batch.localKey, "expiredDate", e.target.value)
+                                  }
+                                  className="h-8 text-[11px] font-mono px-2"
+                                />
+                              </div>
+                            )}
                             <div className="sm:col-span-3">
                               <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">
                                 Qty ({editingProduct.baseUnit})
@@ -1540,15 +1550,17 @@ export default function MasterDataPage() {
                   className="font-mono"
                 />
               </div>
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tanggal Expired</label>
-                <Input
-                  type="date"
-                  value={newExpiredDate}
-                  onChange={(e) => setNewExpiredDate(e.target.value)}
-                  className="font-mono"
-                />
-              </div>
+              {isPharmacy && (
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Tanggal Expired</label>
+                  <Input
+                    type="date"
+                    value={newExpiredDate}
+                    onChange={(e) => setNewExpiredDate(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+              )}
             </div>
 
             <div

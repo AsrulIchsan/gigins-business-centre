@@ -50,7 +50,14 @@ export default function StokAlertPage() {
   const spHref = isDynamic ? `/b/${slug}/inventory/pesanan` : "/inventory/pesanan";
   const masterHref = isDynamic ? `/b/${slug}/master/obat` : "/master/obat";
 
-  const [activeTab, setActiveTab] = useState<"EXPIRED" | "LOW_STOCK" | "FAST_MOVING">("EXPIRED");
+  const [activeTab, setActiveTab] = useState<"EXPIRED" | "LOW_STOCK" | "FAST_MOVING">(
+    isPharmacy ? "EXPIRED" : "LOW_STOCK"
+  );
+  useEffect(() => {
+    if (!isPharmacy && activeTab === "EXPIRED") {
+      setActiveTab("LOW_STOCK");
+    }
+  }, [isPharmacy, activeTab]);
   const [expiredFilter, setExpiredFilter] = useState<number>(90);
   const [fastMovingDays, setFastMovingDays] = useState<number>(30);
   const [products, setProducts] = useState<MockProduct[]>([]);
@@ -146,10 +153,14 @@ export default function StokAlertPage() {
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
-            Laporan Peringatan Stok, Kedaluwarsa &amp; Fast-Moving
+            {isPharmacy
+              ? "Laporan Peringatan Stok, Kedaluwarsa & Fast-Moving"
+              : "Laporan Stok Menipis & Produk Laris (Fast-Moving)"}
           </h1>
           <p className="text-xs text-slate-500">
-            Deteksi dini batch expired (H-30/90/180), stok menipis (&lt; 3), dan {isPharmacy ? "obat" : "produk"} terlaris dari riwayat penjualan riil.
+            {isPharmacy
+              ? "Deteksi dini batch expired (H-30/90/180), stok menipis (< 3), dan obat terlaris dari riwayat penjualan riil."
+              : "Pantau stok menipis (< 3) dan produk terlaris dari riwayat penjualan riil."}
           </p>
         </div>
 
@@ -175,17 +186,19 @@ export default function StokAlertPage() {
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border print:hidden">
-        <button
-          onClick={() => setActiveTab("EXPIRED")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
-            activeTab === "EXPIRED"
-              ? "bg-rose-50 text-rose-700 border border-rose-200"
-              : "text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          <Clock className="h-4 w-4 text-rose-600" />
-          Expired ({filteredBatches.length})
-        </button>
+        {isPharmacy && (
+          <button
+            onClick={() => setActiveTab("EXPIRED")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "EXPIRED"
+                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <Clock className="h-4 w-4 text-rose-600" />
+            Expired ({filteredBatches.length})
+          </button>
+        )}
         <button
           onClick={() => setActiveTab("LOW_STOCK")}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
