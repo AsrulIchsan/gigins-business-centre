@@ -75,10 +75,10 @@ export function Sidebar() {
           items: [
             { title: "Master Data", href: "/master/obat", icon: Pill },
             ...(isOwner
-              ? [
-                  { title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck },
-                  { title: "Pesanan (SP PBF)", href: "/inventory/pesanan", icon: ClipboardList },
-                ]
+              ? [{ title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck }]
+              : []),
+            ...(isOwner || user?.role === "KASIR"
+              ? [{ title: "Pesanan (SP PBF)", href: "/inventory/pesanan", icon: ClipboardList }]
               : []),
           ],
         },

@@ -44,6 +44,7 @@ export default function StokAlertPage() {
   const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isDynamic = pathname?.startsWith("/b/");
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const canCreateSp = isOwner || (isPharmacy && user?.role === "KASIR");
   const slug = activeBusiness?.slug || "apotik-tamansari";
 
   const spHref = isDynamic ? `/b/${slug}/inventory/pesanan` : "/inventory/pesanan";
@@ -306,7 +307,7 @@ export default function StokAlertPage() {
                 Segera jadwalkan pemesanan ulang agar tidak terjadi kekosongan stok.
               </CardDescription>
             </div>
-            {isOwner && (
+            {canCreateSp && (
               <Link href={spHref}>
                 <Button size="sm" className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
                   <Truck className="h-3.5 w-3.5 mr-1.5" />
@@ -355,9 +356,9 @@ export default function StokAlertPage() {
                           </Badge>
                         </td>
                         <td className="p-3 text-right">
-                          <Link href={isOwner ? spHref : masterHref}>
+                          <Link href={canCreateSp ? spHref : masterHref}>
                             <Button size="sm" variant="outline" className="h-7 text-xs">
-                              {isOwner ? "Pesan SP" : "Cek Master"}
+                              {canCreateSp ? "Pesan SP" : "Cek Master"}
                             </Button>
                           </Link>
                         </td>
@@ -478,7 +479,7 @@ export default function StokAlertPage() {
                           </td>
                           <td className="p-3 text-center">
                             {fm.recommendedRestockQty > 0 ? (
-                              isOwner ? (
+                              canCreateSp ? (
                                 <Link href={spHref}>
                                   <Badge className="bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 text-[10px] cursor-pointer">
                                     Pesan +{fm.recommendedRestockQty} {fm.baseUnit}

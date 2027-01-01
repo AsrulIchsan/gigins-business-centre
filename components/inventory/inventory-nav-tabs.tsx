@@ -14,10 +14,11 @@ export function InventoryNavTabs() {
   const { user } = useAuth();
   const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
+  const isPharmacyKasir = isPharmacy && user?.role === "KASIR";
   const isDynamic = pathname?.startsWith("/b/");
   const currentSlug = activeBusiness.slug;
 
-  if (!isOwner) {
+  if (!isOwner && !isPharmacyKasir) {
     return null;
   }
 
@@ -27,11 +28,15 @@ export function InventoryNavTabs() {
       href: "/master/obat",
       icon: Boxes,
     },
-    {
-      title: isPharmacy ? "PBF & Tagihan" : "PBF / Supplier & Tagihan",
-      href: "/inventory/pbf",
-      icon: Truck,
-    },
+    ...(isOwner
+      ? [
+          {
+            title: isPharmacy ? "PBF & Tagihan" : "PBF / Supplier & Tagihan",
+            href: "/inventory/pbf",
+            icon: Truck,
+          },
+        ]
+      : []),
     {
       title: isPharmacy ? "Pesanan (SP PBF)" : "Pesanan (SP Supplier)",
       href: "/inventory/pesanan",

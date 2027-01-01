@@ -293,17 +293,44 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 6. Proteksi Halaman PBF, Pembelian & Laporan/Akuntansi — HANYA UNTUK ROLE OWNER
-  //    (Catatan: /laporan/stok-alert tetap terbuka karena tautan stok dari dashboard operasional)
+  // 6a. Proteksi Halaman Pesanan (SP PBF) — OWNER, DEVELOPER, atau KASIR unit apotek
+  const isPesananRoute =
+    pathname.startsWith("/inventory/pesanan") ||
+    /^\/b\/[^/]+\/inventory\/pesanan(\/|$)/.test(pathname);
+  if (
+    isPesananRoute &&
+    payload.platformRole !== "OWNER" &&
+    payload.platformRole !== "DEVELOPER"
+  ) {
+    const accesses = Array.isArray(payload.businessAccesses) ? payload.businessAccesses : [];
+    const targetSlugMatch = pathname.match(/^\/b\/([^/]+)\//);
+    const requestedSlug = targetSlugMatch ? targetSlugMatch[1] : null;
+    const hasPharmacyKasirAccess = accesses.some((a) => {
+      const isApotik = a.businessSlug === "apotik-tamansari" || a.businessSlug.startsWith("apotik");
+      if (!isApotik || a.role !== "KASIR") return false;
+      return requestedSlug ? a.businessSlug === requestedSlug : true;
+    });
+    if (!hasPharmacyKasirAccess) {
+      const firstAccess = accesses[0];
+      const fallbackSlug = firstAccess?.businessSlug || "apotik-tamansari";
+      const fallbackUrl =
+        firstAccess?.role === "KASIR"
+          ? `/b/${fallbackSlug}/pos`
+          : `/b/${fallbackSlug}/dashboard`;
+      return withSecurityHeaders(NextResponse.redirect(new URL(fallbackUrl, request.url)));
+    }
+  }
+
+  // 6b. Proteksi Halaman PBF & Tagihan, Pembelian & Laporan/Akuntansi — HANYA UNTUK ROLE OWNER
+  //     (Catatan: /laporan/stok-alert tetap terbuka karena tautan stok dari dashboard operasional)
   const isOwnerOnlyRoute =
     pathname.startsWith("/inventory/pbf") ||
-    pathname.startsWith("/inventory/pesanan") ||
     pathname.startsWith("/pembelian") ||
     pathname.startsWith("/akuntansi") ||
     pathname === "/laporan" ||
     pathname.startsWith("/laporan/shift") ||
     pathname.startsWith("/laporan/analitik") ||
-    /^\/b\/[^/]+\/(inventory\/pbf|inventory\/pesanan|pembelian|akuntansi)(\/|$)/.test(pathname) ||
+    /^\/b\/[^/]+\/(inventory\/pbf|pembelian|akuntansi)(\/|$)/.test(pathname) ||
     /^\/b\/[^/]+\/laporan(\/(shift|analitik))?\/?$/.test(pathname);
   if (
     isOwnerOnlyRoute &&

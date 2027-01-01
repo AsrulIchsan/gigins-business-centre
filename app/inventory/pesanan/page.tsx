@@ -155,10 +155,19 @@ function buildWaMessage(sp: SavedSp): string {
 
 export default function InventoryPesananPage() {
   const { activeBusiness } = useBusinessStore();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, businessAccesses, isLoading: authLoading } = useAuth();
   const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const isPharmacy = activeBusiness.type === "PHARMACY";
   const slug = activeBusiness.slug || "apotik-tamansari";
+  const canAccessPesanan =
+    isOwner ||
+    (isPharmacy &&
+      user?.role === "KASIR" &&
+      businessAccesses.some(
+        (a) =>
+          a.businessSlug === slug &&
+          (a.businessType === "PHARMACY" || a.businessSlug === "apotik-tamansari")
+      ));
 
   const [tab, setTab] = useState<"CREATE" | "HISTORY">("CREATE");
   const [loading, setLoading] = useState(true);
@@ -214,7 +223,7 @@ export default function InventoryPesananPage() {
   }, []);
 
   const loadOrders = useCallback(async () => {
-    if (!isOwner) return;
+    if (!canAccessPesanan) return;
     setLoading(true);
     try {
       const res = await fetch(`/api/inventory/pesanan?businessSlug=${encodeURIComponent(slug)}`, {
@@ -232,10 +241,10 @@ export default function InventoryPesananPage() {
     } finally {
       setLoading(false);
     }
-  }, [isOwner, slug, editingId, notify]);
+  }, [canAccessPesanan, slug, editingId, notify]);
 
   const loadProducts = useCallback(async () => {
-    if (!isOwner) return;
+    if (!canAccessPesanan) return;
     setLoadingProducts(true);
     try {
       const res = await fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}&_t=${Date.now()}`, {
@@ -249,15 +258,15 @@ export default function InventoryPesananPage() {
     } finally {
       setLoadingProducts(false);
     }
-  }, [isOwner, slug, notify]);
+  }, [canAccessPesanan, slug, notify]);
 
   useEffect(() => {
-    if (!authLoading && isOwner) {
+    if (!authLoading && canAccessPesanan) {
       loadOrders();
       loadProducts();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, isOwner, slug]);
+  }, [authLoading, canAccessPesanan, slug]);
 
   const lowStockCount = useMemo(
     () => products.filter((p) => isLowStockProduct(p)).length,
@@ -585,12 +594,14 @@ export default function InventoryPesananPage() {
     );
   }
 
-  if (!isOwner) {
+  if (!canAccessPesanan) {
     return (
       <div className="max-w-md mx-auto my-12 bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3">
         <ShieldAlert className="h-9 w-9 text-rose-500 mx-auto" />
-        <h2 className="text-base font-bold text-slate-900">Akses Khusus Owner</h2>
-        <p className="text-xs text-slate-600">Menu Pesanan PBF hanya untuk akun OWNER.</p>
+        <h2 className="text-base font-bold text-slate-900">Akses Khusus Owner / Kasir Apotik</h2>
+        <p className="text-xs text-slate-600">
+          Menu Pesanan PBF hanya tersedia untuk akun OWNER dan Kasir Apotik.
+        </p>
         <Link href={activeBusiness?.slug ? `/b/${activeBusiness.slug}/pos` : "/pos"}>
           <Button size="sm" className="bg-slate-900 text-white text-xs">
             Kembali ke POS

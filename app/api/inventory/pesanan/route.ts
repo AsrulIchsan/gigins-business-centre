@@ -105,7 +105,19 @@ function attachUrls(sp: SpRecord, origin: string) {
   return { ...sp, pdfUrl, previewUrl };
 }
 
-async function requireOwner(request: NextRequest) {
+function canKasirAccessPharmacySlug(
+  session: NonNullable<Awaited<ReturnType<typeof getSessionFromRequest>>>,
+  businessSlug: string
+): boolean {
+  return session.businessAccesses.some(
+    (a) =>
+      a.businessSlug === businessSlug &&
+      a.role === "KASIR" &&
+      (a.businessType === "PHARMACY" || a.businessSlug === "apotik-tamansari")
+  );
+}
+
+async function requirePesananAccess(request: NextRequest, businessSlug?: string) {
   const session = await getSessionFromRequest(request);
   if (!session) {
     return {
@@ -113,14 +125,27 @@ async function requireOwner(request: NextRequest) {
       error: NextResponse.json({ success: false, message: "Autentikasi diperlukan." }, { status: 401 }),
     };
   }
-  if (!isOwnerOrDevRole(session.user.platformRole)) {
-    return {
-      session: null,
-      error: NextResponse.json(
-        { success: false, message: "Akses ditolak: fitur Surat Pesanan PBF khusus role OWNER." },
-        { status: 403 }
-      ),
-    };
+  const isOwner = isOwnerOrDevRole(session.user.platformRole);
+  if (!isOwner) {
+    const allowed = businessSlug
+      ? canKasirAccessPharmacySlug(session, businessSlug)
+      : session.businessAccesses.some(
+          (a) =>
+            a.role === "KASIR" &&
+            (a.businessType === "PHARMACY" || a.businessSlug === "apotik-tamansari")
+        );
+    if (!allowed) {
+      return {
+        session: null,
+        error: NextResponse.json(
+          {
+            success: false,
+            message: "Akses ditolak: fitur Surat Pesanan PBF hanya untuk Owner atau Kasir Apotik.",
+          },
+          { status: 403 }
+        ),
+      };
+    }
   }
   const subBlocked = await checkSubscriptionBlock(session);
   if (subBlocked) return { session: null, error: subBlocked };
@@ -129,11 +154,11 @@ async function requireOwner(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const { error } = await requireOwner(request);
-    if (error) return error;
-
     const { searchParams } = new URL(request.url);
     const businessSlug = (searchParams.get("businessSlug") || "apotik-tamansari").trim();
+    const { error } = await requirePesananAccess(request, businessSlug);
+    if (error) return error;
+
     const business = await prisma.business.findUnique({
       where: { slug: businessSlug },
       select: { id: true, name: true, slug: true, type: true, address: true, phone: true },
@@ -216,9 +241,6 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { session, error } = await requireOwner(request);
-    if (error || !session) return error!;
-
     const rawBody = await request.json().catch(() => null);
     const parsed = createSpSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -229,6 +251,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = parsed.data;
+    const { session, error } = await requirePesananAccess(request, body.businessSlug);
+    if (error || !session) return error!;
+
     const business = await prisma.business.findUnique({
       where: { slug: body.businessSlug },
       select: { id: true, name: true, slug: true, type: true, address: true, phone: true },
@@ -333,7 +358,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const { session, error } = await requireOwner(request);
+    const { session, error } = await requirePesananAccess(request);
     if (error || !session) return error!;
 
     const rawBody = await request.json().catch(() => null);
@@ -359,6 +384,15 @@ export async function PATCH(request: NextRequest) {
     }
 
     const current = JSON.parse(existingRow.value) as SpRecord;
+    if (
+      !isOwnerOrDevRole(session.user.platformRole) &&
+      !canKasirAccessPharmacySlug(session, current.businessSlug)
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak ke Surat Pesanan unit bisnis ini." },
+        { status: 403 }
+      );
+    }
     const updated: SpRecord = {
       ...current,
       status: body.status ?? current.status,
@@ -406,13 +440,31 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { error } = await requireOwner(request);
-    if (error) return error;
+    const { session, error } = await requirePesananAccess(request);
+    if (error || !session) return error!;
 
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get("id") || "").trim();
     if (!SHARE_TOKEN_RE.test(id)) {
       return NextResponse.json({ success: false, message: "ID Surat Pesanan tidak valid." }, { status: 400 });
+    }
+
+    const existingRow = await prisma.appSetting.findUnique({
+      where: { key: `${SP_KEY_PREFIX}${id}` },
+      select: { value: true },
+    });
+    if (!existingRow) {
+      return NextResponse.json({ success: false, message: "Surat Pesanan tidak ditemukan." }, { status: 404 });
+    }
+    const existingSp = JSON.parse(existingRow.value) as SpRecord;
+    if (
+      !isOwnerOrDevRole(session.user.platformRole) &&
+      !canKasirAccessPharmacySlug(session, existingSp.businessSlug)
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Akses ditolak ke Surat Pesanan unit bisnis ini." },
+        { status: 403 }
+      );
     }
 
     const res = await prisma.appSetting.deleteMany({
