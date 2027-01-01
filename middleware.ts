@@ -297,12 +297,13 @@ export async function middleware(request: NextRequest) {
   //    (Catatan: /laporan/stok-alert tetap terbuka karena tautan stok dari dashboard operasional)
   const isOwnerOnlyRoute =
     pathname.startsWith("/inventory/pbf") ||
+    pathname.startsWith("/inventory/pesanan") ||
     pathname.startsWith("/pembelian") ||
     pathname.startsWith("/akuntansi") ||
     pathname === "/laporan" ||
     pathname.startsWith("/laporan/shift") ||
     pathname.startsWith("/laporan/analitik") ||
-    /^\/b\/[^/]+\/(inventory\/pbf|pembelian|akuntansi)(\/|$)/.test(pathname) ||
+    /^\/b\/[^/]+\/(inventory\/pbf|inventory\/pesanan|pembelian|akuntansi)(\/|$)/.test(pathname) ||
     /^\/b\/[^/]+\/laporan(\/(shift|analitik))?\/?$/.test(pathname);
   if (
     isOwnerOnlyRoute &&

@@ -32,6 +32,11 @@ export function InventoryNavTabs() {
       href: "/inventory/pbf",
       icon: Truck,
     },
+    {
+      title: isPharmacy ? "Pesanan (SP PBF)" : "Pesanan (SP Supplier)",
+      href: "/inventory/pesanan",
+      icon: ClipboardList,
+    },
   ];
 
   return (

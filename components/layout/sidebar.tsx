@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Boxes,
   Truck,
+  ClipboardList,
   MessageSquare,
   Globe,
   Settings,
@@ -73,7 +74,12 @@ export function Sidebar() {
           title: isOwner ? "MASTER DATA DAN PBF" : "MASTER DATA",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Pill },
-            ...(isOwner ? [{ title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck }] : []),
+            ...(isOwner
+              ? [
+                  { title: "PBF & Tagihan", href: "/inventory/pbf", icon: Truck },
+                  { title: "Pesanan (SP PBF)", href: "/inventory/pesanan", icon: ClipboardList },
+                ]
+              : []),
           ],
         },
         {
@@ -113,7 +119,12 @@ export function Sidebar() {
           title: isOwner ? "MASTER DATA DAN PBF" : "MASTER DATA",
           items: [
             { title: "Master Data", href: "/master/obat", icon: Tag },
-            ...(isOwner ? [{ title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck }] : []),
+            ...(isOwner
+              ? [
+                  { title: "PBF / Supplier & Tagihan", href: "/inventory/pbf", icon: Truck },
+                  { title: "Pesanan (SP Supplier)", href: "/inventory/pesanan", icon: ClipboardList },
+                ]
+              : []),
           ],
         },
         {
@@ -233,7 +244,12 @@ export function Sidebar() {
                 const isSectionActive =
                   (item.href === "/laporan" && (cleanPath?.startsWith("/laporan") || cleanPath?.startsWith("/akuntansi"))) ||
                   (item.href === "/inventory/pbf" && cleanPath?.startsWith("/inventory/pbf")) ||
-                  (item.href === "/master/obat" && (cleanPath?.startsWith("/master/") || (cleanPath?.startsWith("/inventory/") && !cleanPath?.startsWith("/inventory/pbf"))));
+                  (item.href === "/inventory/pesanan" && cleanPath?.startsWith("/inventory/pesanan")) ||
+                  (item.href === "/master/obat" &&
+                    (cleanPath?.startsWith("/master/") ||
+                      (cleanPath?.startsWith("/inventory/") &&
+                        !cleanPath?.startsWith("/inventory/pbf") &&
+                        !cleanPath?.startsWith("/inventory/pesanan"))));
                 const isActive = isExact || isSectionActive;
                 const Icon = item.icon;
                 return (
