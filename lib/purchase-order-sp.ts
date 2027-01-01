@@ -153,7 +153,7 @@ export function buildSpWhatsAppMessage(sp: SpRecord, pdfUrl: string): string {
     `Download PDF A4 Surat Pesanan resmi:\n${pdfUrl}\n\n` +
     (sp.notes ? `Catatan: ${sp.notes}\n\n` : "") +
     `Terima kasih atas kerja samanya.\n` +
-    `Hormat kami,\n${sp.responsibleName || sp.senderName}`
+    `Hormat kami,\n${sp.senderName}`
   );
 }
 
@@ -379,33 +379,20 @@ export function generateSuratPesananPdfBuffer(sp: SpRecord): Buffer {
   doc.text(closingLines, marginX, y);
   y += closingLines.length * 4.5 + 8;
 
-  // Signature block (right side)
+  // Signature block (right side — blank space with pharmacy/business name only)
   const sigX = pageWidth - marginX - 66;
   const placeDate = `${sp.city ? `${sp.city}, ` : ""}${formatSpDateIndo(sp.orderDate)}`;
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "normal");
   doc.text(placeDate, sigX + 33, y, { align: "center" });
-  y += 4.8;
+  y += 5;
   doc.setFont("helvetica", "bold");
-  doc.text(sp.responsibleRole || "Penanggung Jawab,", sigX + 33, y, { align: "center" });
-  y += 22;
+  doc.text(sp.senderName || "Apotik Tamansari", sigX + 33, y, { align: "center" });
+  y += 26;
 
-  const signerName = sp.responsibleName || sp.senderName || "____________________";
-  doc.setFont("helvetica", "bold");
-  doc.text(signerName, sigX + 33, y, { align: "center" });
-  const nameWidth = Math.min(62, Math.max(36, doc.getTextWidth(signerName) + 6));
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.3);
-  doc.line(sigX + 33 - nameWidth / 2, y + 1, sigX + 33 + nameWidth / 2, y + 1);
-  y += 5;
-  if (sp.licenseNumber) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(71, 85, 105);
-    doc.text(`${isPharmacy ? "No. SIPA/SIA" : "No. Izin"}: ${sp.licenseNumber}`, sigX + 33, y, {
-      align: "center",
-    });
-  }
+  doc.line(sigX + 8, y, sigX + 58, y);
 
   // Page numbers footer
   const totalPages = doc.getNumberOfPages();
