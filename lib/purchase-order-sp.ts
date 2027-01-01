@@ -94,7 +94,7 @@ export function getDefaultSpProfile(
     responsibleName: "",
     responsibleRole: isPharmacy ? "Apoteker Penanggung Jawab" : "Pemilik / Penanggung Jawab",
     licenseNumber: "",
-    city: "",
+    city: isPharmacy ? "Indramayu" : "",
   };
 }
 

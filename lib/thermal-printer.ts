@@ -158,7 +158,7 @@ export function generateThermalReceiptHtml(
     ${
       data.businessAddress
         ? `<div class="receipt-subtitle">${escapeHtml(data.businessAddress)}</div>`
-        : `<div class="receipt-subtitle">Jl. Tamansari No. 45, Bandung</div>`
+        : `<div class="receipt-subtitle">Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261</div>`
     }
     ${
       data.businessPhone

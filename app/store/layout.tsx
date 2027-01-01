@@ -251,7 +251,7 @@ function StoreFooter() {
             <div className="space-y-2 text-slate-400 text-[11px]">
               <p className="flex items-start gap-2">
                 <MapPin className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Jl. Tamansari No. 45, Coblong, Kota Bandung, Jawa Barat 40132</span>
+                <span>Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261</span>
               </p>
               <p className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-emerald-400 shrink-0" />

@@ -45,7 +45,7 @@ async function main() {
       name: "Apotik Tamansari",
       type: BusinessType.PHARMACY,
       isActive: true,
-      address: "Jl. Tamansari No. 45, Bandung, Jawa Barat",
+      address: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
       phone: "022-2501234",
       description: "Unit Bisnis Farmasi, Resep Dokter, Obat-Obatan & Layanan Apotek Terpadu",
     },
@@ -55,7 +55,7 @@ async function main() {
       slug: "apotik-tamansari",
       type: BusinessType.PHARMACY,
       isActive: true,
-      address: "Jl. Tamansari No. 45, Bandung, Jawa Barat",
+      address: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
       phone: "022-2501234",
       description: "Unit Bisnis Farmasi, Resep Dokter, Obat-Obatan & Layanan Apotek Terpadu",
       enabledModules: [

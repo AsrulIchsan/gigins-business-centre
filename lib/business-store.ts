@@ -39,7 +39,7 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
     typeLabel: "Apotek & Farmasi",
     tagline: "Sistem Informasi Manajemen & POS Apotek Terpadu",
     description: "Unit Bisnis Farmasi, Resep Dokter, Obat Keras/Bebas, Konsinyasi & Pelaporan BPOM",
-    address: "Jl. Tamansari No. 45, Bandung, Jawa Barat",
+    address: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
     phone: "022-2501234",
     themeColor: "emerald",
     role: "OWNER",

@@ -324,7 +324,7 @@ export default function StoreCheckoutPage() {
                   <textarea
                     required={shippingMethod !== "PICKUP"}
                     rows={2}
-                    placeholder="Jalan, No. Rumah, RT/RW, Patokan / Kelurahan, Kota Bandung..."
+                    placeholder="Jalan, No. Rumah, RT/RW, Desa/Kelurahan, Kec. Lelea, Indramayu..."
                     value={customerAddress}
                     onChange={(e) => setCustomerAddress(e.target.value)}
                     className="w-full p-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent resize-none"

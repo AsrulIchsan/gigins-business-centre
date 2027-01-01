@@ -112,7 +112,7 @@ interface PosOrderHistoryProps {
 export default function PosOrderHistory({
   businessSlug = "apotik-tamansari",
   businessName = "Apotik Tamansari",
-  businessAddress = "Jl. Tamansari No. 45, Bandung",
+  businessAddress = "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
   businessPhone = "022-2501234",
   currentCashier: propCashier,
   onLoadOrderToPOS,

@@ -50,7 +50,7 @@ export const DEFAULT_WEBSTORE_SETTINGS: WebstoreSettings = {
   whatsappNumber: "08122334455",
   whatsappGreeting: "Halo Apotik Tamansari, saya ingin konsultasi obat dan konfirmasi pesanan webstore.",
   operatingHours: "07.00 - 22.00 WIB",
-  pharmacyAddress: "Jl. Tamansari No. 45, Coblong, Kota Bandung, Jawa Barat 40132",
+  pharmacyAddress: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
   sipaNumber: "19850412/SIPA-32.73/2022/2001",
   isStoreOpen: true,
   shipping: {

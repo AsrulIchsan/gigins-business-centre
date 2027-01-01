@@ -865,7 +865,7 @@ export default function LaporanAkuntansiPage() {
       {/* PRINT-ONLY HEADER */}
       <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4 text-center">
         <h2 className="text-xl font-black uppercase tracking-wide">{activeBusiness?.name || "Apotik Tamansari"}</h2>
-        <p className="text-xs text-slate-600">{activeBusiness?.address || "Jl. Tamansari No. 45, Bandung"} &bull; Telp: {activeBusiness?.phone || "022-2501234"}</p>
+        <p className="text-xs text-slate-600">{activeBusiness?.address || "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261"} &bull; Telp: {activeBusiness?.phone || "022-2501234"}</p>
         <h3 className="text-sm font-bold uppercase mt-2 tracking-wider">LAPORAN KEUANGAN & TRANSAKSI KASIR RESMI</h3>
         <p className="text-xs font-mono text-slate-500">Periode: {dateRange.label} &bull; Dicetak oleh: {user?.name || "Kasir"} ({new Date().toLocaleString("id-ID")})</p>
       </div>
