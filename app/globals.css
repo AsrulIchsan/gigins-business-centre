@@ -2,10 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Default 100% Scale */
+/* Default 120% Scale (Desktop/Monitor), 100% on compact mobile screens */
 html {
-  zoom: 1;
+  zoom: 1.2;
   -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 768px) {
+  html {
+    zoom: 1;
+  }
 }
 
 @layer base {
