@@ -25,6 +25,7 @@ import { formatRupiah } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useBusinessStore, BusinessType } from "@/lib/business-store";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { useAuth } from "@/lib/use-auth";
 import { useSidebarStore } from "@/lib/sidebar-store";
 import { useAiPharmacistStore } from "@/lib/ai-pharmacist-store";
@@ -212,11 +213,23 @@ export function Header() {
             className="flex items-center space-x-2 text-left min-w-0"
           >
             <div
-              className={`p-1.5 rounded-lg text-white ${
-                isPharmacy ? "bg-emerald-600" : isPlastic ? "bg-indigo-600" : "bg-amber-600"
+              className={`rounded-lg flex items-center justify-center shrink-0 ${
+                isPharmacy
+                  ? "w-8 h-8 rounded-full bg-white p-0.5 shadow-xs"
+                  : isPlastic
+                  ? "p-1.5 bg-indigo-600 text-white"
+                  : "p-1.5 bg-amber-600 text-white"
               }`}
             >
-              {isPharmacy ? <Pill className="h-5 w-5" /> : <Store className="h-5 w-5" />}
+              {isPharmacy ? (
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt={activeBusiness.name}
+                  className="w-full h-full object-contain rounded-full"
+                />
+              ) : (
+                <Store className="h-5 w-5" />
+              )}
             </div>
             <div>
               <span className="font-bold text-slate-800 text-xs sm:text-sm leading-tight block truncate max-w-[140px]">
@@ -247,11 +260,23 @@ export function Header() {
             }`}
           >
             <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-xs ${
-                isPharmacy ? "bg-emerald-600" : isPlastic ? "bg-indigo-600" : "bg-amber-600"
+              className={`flex items-center justify-center shadow-xs shrink-0 ${
+                isPharmacy
+                  ? "w-9 h-9 rounded-full bg-white p-0.5 ring-1 ring-emerald-200"
+                  : isPlastic
+                  ? "w-8 h-8 rounded-lg bg-indigo-600 text-white"
+                  : "w-8 h-8 rounded-lg bg-amber-600 text-white"
               }`}
             >
-              {isPharmacy ? <Pill className="h-4 w-4" /> : <Store className="h-4 w-4" />}
+              {isPharmacy ? (
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt={activeBusiness.name}
+                  className="w-full h-full object-contain rounded-full"
+                />
+              ) : (
+                <Store className="h-4 w-4" />
+              )}
             </div>
             <div>
               <div className="flex items-center space-x-1.5">
@@ -318,11 +343,23 @@ export function Header() {
                     >
                       <div className="flex items-start space-x-2.5">
                         <div
-                          className={`mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs ${
-                            isBizPharm ? "bg-emerald-600" : isBizPlastic ? "bg-indigo-600" : "bg-amber-600"
+                          className={`mt-0.5 flex items-center justify-center shrink-0 shadow-xs ${
+                            isBizPharm
+                              ? "w-8 h-8 rounded-full bg-white p-0.5 ring-1 ring-emerald-200"
+                              : isBizPlastic
+                              ? "w-7 h-7 rounded-lg bg-indigo-600 text-white"
+                              : "w-7 h-7 rounded-lg bg-amber-600 text-white"
                           }`}
                         >
-                          {isBizPharm ? <Pill className="h-3.5 w-3.5" /> : <Store className="h-3.5 w-3.5" />}
+                          {isBizPharm ? (
+                            <img
+                              src={APOTEK_TAMANSARI_LOGO}
+                              alt={biz.name}
+                              className="w-full h-full object-contain rounded-full"
+                            />
+                          ) : (
+                            <Store className="h-3.5 w-3.5" />
+                          )}
                         </div>
                         <div>
                           <div className="flex items-center space-x-1.5">

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   ClipboardList,
   Plus,
@@ -615,8 +616,16 @@ export default function InventoryPesananPage() {
     <div className="space-y-4 pb-8 max-w-5xl mx-auto">
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2">
-          <ClipboardList className={`h-6 w-6 ${isPharmacy ? "text-emerald-600" : "text-amber-600"}`} />
+        <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2.5">
+          {isPharmacy ? (
+            <img
+              src={APOTEK_TAMANSARI_LOGO}
+              alt="Logo Apotek Tamansari"
+              className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shadow-xs ring-1 ring-emerald-200 shrink-0"
+            />
+          ) : (
+            <ClipboardList className="h-6 w-6 text-amber-600" />
+          )}
           Pesanan (SP PBF)
         </h1>
 

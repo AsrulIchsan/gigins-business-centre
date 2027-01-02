@@ -24,6 +24,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useStore } from "@/lib/store-context";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { StoreProduct } from "@/lib/store-data";
 import { formatRupiah } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -151,9 +152,19 @@ export default function StoreHomePage() {
 
           {/* Quick Value Pillars Card */}
           <div className="w-full md:w-auto shrink-0 bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-2xl text-xs space-y-3 shadow-xl">
-            <p className="font-bold text-emerald-200 uppercase tracking-wider text-[11px]">
-              Keunggulan Layanan Apotek:
-            </p>
+            <div className="flex items-center gap-3 pb-2 border-b border-white/15">
+              <img
+                src={APOTEK_TAMANSARI_LOGO}
+                alt="Logo Apotek Tamansari"
+                className="w-11 h-11 rounded-full bg-white p-0.5 object-contain shadow-md shrink-0"
+              />
+              <div>
+                <p className="font-black text-white text-sm leading-tight">APOTEK TAMANSARI</p>
+                <p className="text-[10px] text-emerald-200 uppercase tracking-wider font-semibold">
+                  Keunggulan Layanan Apotek
+                </p>
+              </div>
+            </div>
             <div className="space-y-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-emerald-500/30 flex items-center justify-center text-white">

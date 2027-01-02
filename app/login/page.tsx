@@ -8,7 +8,8 @@
  */
 
 import { useState } from "react";
-import { Building2, Eye, EyeOff, Loader2, AlertCircle, Lock, User } from "lucide-react";
+import { Eye, EyeOff, Loader2, AlertCircle, Lock, User } from "lucide-react";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
@@ -50,8 +51,12 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo & Header Resmi */}
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-2xl mb-3 shadow-lg ring-4 ring-indigo-100">
-            <Building2 className="w-8 h-8 text-white" />
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full p-1 mb-3 shadow-lg ring-4 ring-orange-100">
+            <img
+              src={APOTEK_TAMANSARI_LOGO}
+              alt="Logo Apotek Tamansari"
+              className="w-full h-full object-contain rounded-full"
+            />
           </div>
           <h1 className="text-2xl font-black text-gray-900 tracking-tight">Gigin's Business Centre</h1>
           <p className="text-gray-500 text-xs sm:text-sm mt-1">

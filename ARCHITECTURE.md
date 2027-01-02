@@ -53,6 +53,7 @@
 | **Hari & Jam Praktik APJ** | Senin s/d Jumat, Pukul 16.00–21.00 WIB |
 | **Alamat Lengkap** | Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia. |
 | **Tanda Tangan APJ (SPB)** | Disimpan privat di Neon Postgres `AppSetting` (`pbf_sp_signature:apotik-tamansari`, **tidak** disimpan di `public/` maupun Git), otomatis di-render pada PDF A4 Surat Pesanan PBF |
+| **Logo Resmi** | Aset publik `/logo-apotek-tamansari.png` (`512×512`), PWA `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.ico` (multi-size 16–64px), helper `lib/brand-logo.ts`, serta salinan JPEG kompak di Neon `AppSetting` (`pbf_sp_logo:apotik-tamansari`) untuk Kop PDF A4 SPB. Terpasang di seluruh lini: Header, Sidebar, Dashboard, Login, Hub, Access Control, Audit Logs, Webstore, Asisten Obat AI, Struk Thermal 58/80mm & Preview, Print Laporan, serta Kop PDF SPB |
 
 ### 1.2 Target Pengguna & Hierarki Peran
 
@@ -234,7 +235,7 @@ app/
     ├── pos/checkout & pos/sales        # Transaksi atomik FIFO + jurnal + callback edit + hapus riwayat + notif WA Owner non-blocking
     ├── inventory/pbf                   # OWNER only CRUD tagihan PBF + foto terkompresi + alert H-7
     ├── inventory/pesanan               # OWNER / DEVELOPER / Kasir Apotik CRUD SP PBF (disimpan di AppSetting `pbf_sp:<token>`)
-    ├── public/sp/[shareToken]          # Public CSPRNG 192-bit token: stream PDF A4 real (jsPDF + jspdf-autotable) + TTD APJ privat (`pbf_sp_signature:<slug>`)
+    ├── public/sp/[shareToken]          # Public CSPRNG 192-bit token: stream PDF A4 real (jsPDF + jspdf-autotable) + Logo Kop (`pbf_sp_logo:<slug>`) + TTD APJ privat (`pbf_sp_signature:<slug>`)
     ├── laporan/fast-moving             # Agregasi riil SaleItem × conversionFactor + stok & rekomendasi restock (tanpa HPP/margin)
     ├── wa/config, session, customers, send, blast, logs, daily-report # Gateway jujur BRIDGE/FONNTE/MANUAL + laporan harian WA
     ├── expenses                        # OWNER only CRUD OperatingExpense (DAILY/MONTHLY)

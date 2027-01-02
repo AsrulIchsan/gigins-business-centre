@@ -21,6 +21,7 @@ import {
   Package,
 } from "lucide-react";
 import { StoreProvider, useStore } from "@/lib/store-context";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -70,8 +71,12 @@ function StoreNavbar() {
           {/* Brand Logo & Subdomain Badge */}
           <div className="flex items-center gap-3">
             <Link href="/store" className="flex items-center gap-2.5 group">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-                <Pill className="h-5 w-5 rotate-45" />
+              <div className="w-11 h-11 rounded-full bg-white p-0.5 flex items-center justify-center shadow-md ring-1 ring-emerald-200 group-hover:scale-105 transition-transform shrink-0">
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt="Logo Apotek Tamansari"
+                  className="w-full h-full object-contain rounded-full"
+                />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
@@ -230,8 +235,12 @@ function StoreFooter() {
           {/* Col 1 */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold">
-                <Pill className="h-4 w-4" />
+              <div className="w-10 h-10 rounded-full bg-white p-0.5 flex items-center justify-center shadow-sm shrink-0">
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt="Logo Apotek Tamansari"
+                  className="w-full h-full object-contain rounded-full"
+                />
               </div>
               <span className="font-black text-white text-base tracking-tight">
                 APOTIK TAMANSARI

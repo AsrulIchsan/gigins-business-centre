@@ -18,6 +18,7 @@
  */
 
 import React, { useState, useRef, useEffect } from "react";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   Bot,
   X,
@@ -487,9 +488,13 @@ export default function AiPharmacistWidget() {
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <GripVertical size={14} className="text-emerald-200/70 shrink-0" />
-              <div className="relative w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 border border-white/20">
-                <Bot size={17} className="text-emerald-100" />
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-emerald-800" />
+              <div className="relative w-9 h-9 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 shadow-xs">
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt="Apotek Tamansari"
+                  className="w-full h-full object-contain rounded-full"
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-emerald-800" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">

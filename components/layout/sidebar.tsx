@@ -34,6 +34,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useBusinessStore } from "@/lib/business-store";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { useAuth } from "@/lib/use-auth";
 import { useSidebarStore } from "@/lib/sidebar-store";
 
@@ -176,9 +177,19 @@ export function Sidebar() {
           }`}
         >
           <div className="flex items-center space-x-3 truncate">
-            <div className="bg-white/15 p-2 rounded-xl border border-white/20 shrink-0 shadow-xs">
+            <div
+              className={
+                isPharmacy
+                  ? "w-10 h-10 rounded-full bg-white p-0.5 shrink-0 shadow-sm ring-2 ring-white/30"
+                  : "bg-white/15 p-2 rounded-xl border border-white/20 shrink-0 shadow-xs"
+              }
+            >
               {isPharmacy ? (
-                <Pill className="h-5 w-5 text-emerald-100" />
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt={activeBusiness.name}
+                  className="w-full h-full object-contain rounded-full"
+                />
               ) : (
                 <Store className="h-5 w-5 text-amber-100" />
               )}

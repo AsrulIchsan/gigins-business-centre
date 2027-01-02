@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useBusinessStore } from "@/lib/business-store";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { useAuth } from "@/lib/use-auth";
 
 export default function DashboardPage() {
@@ -183,7 +184,14 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight flex items-center gap-3">
+            <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight flex flex-wrap items-center gap-3">
+              {isPharmacy && (
+                <img
+                  src={APOTEK_TAMANSARI_LOGO}
+                  alt="Apotek Tamansari"
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white p-0.5 object-contain shadow-md ring-2 ring-white/40 shrink-0"
+                />
+              )}
               <span>{activeBusiness.name}</span>
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/20 border border-white/20 font-bold uppercase tracking-wider">
                 {activeBusiness.typeLabel}

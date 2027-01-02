@@ -8,6 +8,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   Shield,
   ShieldAlert,
@@ -646,7 +647,11 @@ export default function AccessControlPage() {
                               }`}
                             >
                               {b.type === "PHARMACY" ? (
-                                <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <img
+                                  src={APOTEK_TAMANSARI_LOGO}
+                                  alt="Apotek Tamansari"
+                                  className="w-4 h-4 rounded-full bg-white object-contain shrink-0"
+                                />
                               ) : b.type === "RETAIL_PLASTIC" ? (
                                 <Store className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               ) : (
@@ -899,7 +904,11 @@ export default function AccessControlPage() {
                           htmlFor="assignApotikCheck"
                           className="flex items-center gap-2 font-bold text-slate-900 text-sm cursor-pointer"
                         >
-                          <Pill className="w-4 h-4 text-emerald-600" />
+                          <img
+                            src={APOTEK_TAMANSARI_LOGO}
+                            alt="Apotek Tamansari"
+                            className="w-5 h-5 rounded-full bg-white object-contain shrink-0"
+                          />
                           Apotik Tamansari (Unit Farmasi)
                         </label>
                       </div>

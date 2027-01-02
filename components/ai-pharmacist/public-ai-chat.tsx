@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   Bot,
   Send,
@@ -212,8 +213,13 @@ export default function PublicAiChat({
       <header className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 text-white shadow-md shrink-0">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-white/20 border border-white/25 flex items-center justify-center shrink-0">
-              <Bot className="h-5 w-5 text-white" />
+            <div className="relative w-10 h-10 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 shadow-sm ring-2 ring-white/30">
+              <img
+                src={APOTEK_TAMANSARI_LOGO}
+                alt={businessName}
+                className="w-full h-full object-contain rounded-full"
+              />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-emerald-700" />
             </div>
             <div className="min-w-0">
               <h1 className="font-extrabold text-sm sm:text-base leading-tight truncate flex items-center gap-1.5">

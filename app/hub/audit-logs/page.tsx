@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   History,
   Shield,
@@ -465,7 +466,11 @@ export default function AuditLogsPage() {
                           <td className="px-6 py-4 whitespace-nowrap text-xs font-semibold text-slate-700">
                             <div className="flex items-center gap-1.5">
                               {log.businessSlug === "apotik-tamansari" ? (
-                                <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <img
+                                  src={APOTEK_TAMANSARI_LOGO}
+                                  alt="Apotek Tamansari"
+                                  className="w-4 h-4 rounded-full bg-white object-contain shrink-0"
+                                />
                               ) : log.businessSlug === "toko-mainan-pasar-lelea" ? (
                                 <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               ) : log.businessSlug === "toko-plastik" ? (
@@ -672,7 +677,11 @@ export default function AuditLogsPage() {
                             <td className="px-6 py-4 whitespace-nowrap text-xs font-semibold text-slate-700">
                               <div className="flex items-center gap-1.5">
                                 {act.businessSlug === "apotik-tamansari" ? (
-                                  <Pill className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <img
+                                    src={APOTEK_TAMANSARI_LOGO}
+                                    alt="Apotek Tamansari"
+                                    className="w-4 h-4 rounded-full bg-white object-contain shrink-0"
+                                  />
                                 ) : act.businessSlug === "toko-mainan-pasar-lelea" ? (
                                   <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                                 ) : act.businessSlug === "toko-plastik" ? (

@@ -14,6 +14,7 @@ export interface ThermalReceiptItem {
 
 export interface ThermalReceiptData {
   businessName: string;
+  businessLogoUrl?: string;
   businessAddress?: string;
   businessPhone?: string;
   licenseNumber?: string;
@@ -61,6 +62,16 @@ export function generateThermalReceiptHtml(
   const bodyWidth = is58 ? "48mm" : "72mm";
   const fontSize = is58 ? "10px" : "12px";
   const headerFontSize = is58 ? "13px" : "15px";
+  const logoWidth = is58 ? "50px" : "64px";
+
+  const isApotekName = /apotik|apotek|tamansari/i.test(data.businessName || "");
+  const rawLogoUrl = data.businessLogoUrl || (isApotekName ? "/logo-apotek-tamansari.png" : "");
+  const resolvedLogoUrl =
+    rawLogoUrl &&
+    typeof window !== "undefined" &&
+    rawLogoUrl.startsWith("/")
+      ? `${window.location.origin}${rawLogoUrl}`
+      : rawLogoUrl;
 
   const dateStr =
     data.date instanceof Date
@@ -154,6 +165,11 @@ export function generateThermalReceiptHtml(
 <body>
   <!-- HEADER TOKO / APOTEK -->
   <div class="text-center">
+    ${
+      resolvedLogoUrl
+        ? `<img src="${escapeHtml(resolvedLogoUrl)}" alt="${escapeHtml(data.businessName || "Logo")}" style="width: ${logoWidth}; height: ${logoWidth}; object-fit: contain; display: block; margin: 0 auto 4px auto; filter: grayscale(100%) contrast(1.45);" />`
+        : ""
+    }
     <div class="receipt-title uppercase">${escapeHtml(data.businessName || "APOTIK TAMANSARI")}</div>
     ${
       data.businessAddress
@@ -337,13 +353,27 @@ export function printThermalReceipt(
   iframeDoc.write(html);
   iframeDoc.close();
 
-  // Beri waktu browser me-render layout sebelum memanggil dialog print
-  setTimeout(() => {
-    try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } catch {
-      window.print();
+  // Beri waktu browser memuat logo & me-render layout sebelum memanggil dialog print
+  const triggerPrint = () => {
+    let printed = false;
+    const doPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.print();
+      }
+    };
+    const img = iframeDoc.querySelector("img") as HTMLImageElement | null;
+    if (img && !img.complete) {
+      img.addEventListener("load", () => setTimeout(doPrint, 80), { once: true });
+      img.addEventListener("error", () => doPrint(), { once: true });
+      setTimeout(doPrint, 700);
+    } else {
+      setTimeout(doPrint, 250);
     }
-  }, 250);
+  };
+  triggerPrint();
 }

@@ -17,6 +17,7 @@ import {
   Pill,
 } from "lucide-react";
 import { useStore } from "@/lib/store-context";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -159,6 +160,13 @@ export default function StoreRegisterPage() {
     <div className="max-w-xl mx-auto px-4 py-8 sm:py-12">
       {/* Page Title Card */}
       <div className="text-center mb-6">
+        <div className="flex justify-center mb-3">
+          <img
+            src={APOTEK_TAMANSARI_LOGO}
+            alt="Logo Apotek Tamansari"
+            className="w-16 h-16 rounded-full bg-white p-0.5 object-contain shadow-md ring-2 ring-emerald-100"
+          />
+        </div>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold mb-2">
           <Pill className="h-3.5 w-3.5 text-emerald-600" />
           Registrasi Pasien & Member Webstore

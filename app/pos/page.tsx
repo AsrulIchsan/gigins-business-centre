@@ -54,6 +54,7 @@ import {
 } from "@/lib/mock-data";
 import { formatRupiah, calculateSellPrice } from "@/lib/utils";
 import { printThermalReceipt, ThermalPaperWidth } from "@/lib/thermal-printer";
+import { APOTEK_TAMANSARI_LOGO, isApotekBrand } from "@/lib/brand-logo";
 import { setPosBusyState } from "@/lib/version-sync";
 import {
   playNewOrderChime,
@@ -645,6 +646,7 @@ export default function PosPage() {
     printThermalReceipt(
       {
         businessName: completedSale.businessName || activeBusiness?.name || "APOTIK TAMANSARI",
+        businessLogoUrl: isApotekBrand(completedSale.businessName || activeBusiness) ? APOTEK_TAMANSARI_LOGO : undefined,
         businessAddress: activeBusiness?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
         businessPhone: activeBusiness?.phone || "083121415683",
         licenseNumber: activeBusiness?.licenseNumber || "SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026",
@@ -1871,6 +1873,13 @@ export default function PosPage() {
             {/* Printable Digital Receipt Mockup */}
             <div className="bg-slate-50 border border-dashed border-slate-300 p-4 rounded-xl font-mono text-xs space-y-2 text-slate-800 max-h-[68vh] overflow-y-auto custom-modal-scroll">
               <div className="text-center border-b pb-2">
+                {isApotekBrand(completedSale.businessName || activeBusiness) && (
+                  <img
+                    src={APOTEK_TAMANSARI_LOGO}
+                    alt="Logo Apotek Tamansari"
+                    className="w-14 h-14 mx-auto mb-1.5 rounded-full bg-white object-contain"
+                  />
+                )}
                 <p className="font-bold text-sm uppercase">{completedSale.businessName || "APOTIK TAMANSARI"}</p>
                 <p className="text-[10px] text-slate-500">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat &bull; 083121415683</p>
                 <p className="text-[10px] text-slate-500">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>

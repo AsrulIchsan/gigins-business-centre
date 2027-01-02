@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import {
   SP_KEY_PREFIX,
   SP_SIGNATURE_PREFIX,
+  SP_LOGO_PREFIX,
   SHARE_TOKEN_RE,
   SpRecord,
   buildSpFileName,
@@ -52,17 +53,30 @@ export async function GET(
     }
 
     let signatureDataUrl: string | null = null;
+    let logoDataUrl: string | null = null;
     if (sp.businessType === "PHARMACY") {
-      const sigRow = await prisma.appSetting.findUnique({
-        where: { key: `${SP_SIGNATURE_PREFIX}${sp.businessSlug || "apotik-tamansari"}` },
-        select: { value: true },
+      const slugKey = sp.businessSlug || "apotik-tamansari";
+      const sigKey = `${SP_SIGNATURE_PREFIX}${slugKey}`;
+      const logoKey = `${SP_LOGO_PREFIX}${slugKey}`;
+      const assetRows = await prisma.appSetting.findMany({
+        where: { key: { in: [sigKey, logoKey] } },
+        select: { key: true, value: true },
       });
-      if (sigRow?.value?.startsWith("data:image/png;base64,")) {
-        signatureDataUrl = sigRow.value;
+      for (const r of assetRows) {
+        if (r.key === sigKey && r.value?.startsWith("data:image/png;base64,")) {
+          signatureDataUrl = r.value;
+        }
+        if (
+          r.key === logoKey &&
+          (r.value?.startsWith("data:image/jpeg;base64,") ||
+            r.value?.startsWith("data:image/png;base64,"))
+        ) {
+          logoDataUrl = r.value;
+        }
       }
     }
 
-    const pdfBuffer = generateSuratPesananPdfBuffer(sp, signatureDataUrl);
+    const pdfBuffer = generateSuratPesananPdfBuffer(sp, signatureDataUrl, logoDataUrl);
     const fileName = buildSpFileName(sp.spNumber);
     const { searchParams } = new URL(request.url);
     const isPreview = searchParams.get("preview") === "1";

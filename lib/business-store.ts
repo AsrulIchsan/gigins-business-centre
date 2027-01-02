@@ -22,6 +22,7 @@ export interface BusinessUnit {
   description: string;
   address: string;
   phone: string;
+  logoUrl?: string;
   themeColor: "emerald" | "amber" | "indigo";
   role: BusinessRole;
   responsiblePerson: string;
@@ -41,6 +42,7 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
     description: "Unit Bisnis Farmasi, Resep Dokter, Obat Keras/Bebas, Konsinyasi & Pelaporan BPOM",
     address: "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
     phone: "083121415683",
+    logoUrl: "/logo-apotek-tamansari.png",
     themeColor: "emerald",
     role: "OWNER",
     responsiblePerson: "apt. SATRIO, S.Farm (APJ)",

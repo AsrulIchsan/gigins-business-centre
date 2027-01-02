@@ -49,6 +49,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { printThermalReceipt, ThermalPaperWidth, ThermalReceiptData } from "@/lib/thermal-printer";
+import { APOTEK_TAMANSARI_LOGO, isApotekBrand } from "@/lib/brand-logo";
 import {
   playNewOrderChime,
   playSuccessChime,
@@ -558,6 +559,7 @@ export default function PosOrderHistory({
   const buildReceiptData = (order: UnifiedOrder): ThermalReceiptData => {
     return {
       businessName,
+      businessLogoUrl: isApotekBrand(businessName) ? APOTEK_TAMANSARI_LOGO : undefined,
       businessAddress,
       businessPhone,
       licenseNumber: "SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026",
@@ -1467,6 +1469,13 @@ export default function PosOrderHistory({
             <div className="bg-slate-50 border border-dashed border-slate-300 p-4 rounded-xl font-mono text-xs space-y-2 text-slate-800 max-h-[46vh] overflow-y-auto custom-modal-scroll">
               {/* Header Apotek */}
               <div className="text-center pb-2 border-b border-dashed border-slate-300 space-y-0.5">
+                {isApotekBrand(businessName) && (
+                  <img
+                    src={APOTEK_TAMANSARI_LOGO}
+                    alt="Logo Apotek Tamansari"
+                    className="w-14 h-14 mx-auto mb-1 rounded-full bg-white object-contain"
+                  />
+                )}
                 <p className="font-bold text-sm tracking-wide">{businessName}</p>
                 <p className="text-[11px] text-slate-500">{businessAddress}</p>
                 <p className="text-[11px] text-slate-500">Telp: {businessPhone}</p>

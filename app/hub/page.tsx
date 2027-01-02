@@ -14,6 +14,7 @@ import {
   BarChart3, Shield, LogOut, Settings, Eye, KeyRound, History, RefreshCw
 } from "lucide-react";
 import { HubHeader } from "@/components/hub/hub-header";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import { useAuth } from "@/lib/use-auth";
 
 const INITIAL_BUSINESSES = [
@@ -212,8 +213,22 @@ export default function HubPage() {
                 <div className={`px-6 py-4 ${isEmerald ? "bg-gradient-to-r from-emerald-600 to-teal-600" : isIndigo ? "bg-gradient-to-r from-indigo-600 to-blue-600" : "bg-gradient-to-r from-amber-500 to-orange-500"}`}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-                        <Icon className="w-5 h-5 text-white" />
+                      <div
+                        className={`flex items-center justify-center shrink-0 ${
+                          biz.type === "PHARMACY"
+                            ? "w-11 h-11 rounded-full bg-white p-0.5 shadow-sm ring-2 ring-white/40"
+                            : "w-10 h-10 bg-white/20 rounded-xl"
+                        }`}
+                      >
+                        {biz.type === "PHARMACY" ? (
+                          <img
+                            src={APOTEK_TAMANSARI_LOGO}
+                            alt={biz.name}
+                            className="w-full h-full object-contain rounded-full"
+                          />
+                        ) : (
+                          <Icon className="w-5 h-5 text-white" />
+                        )}
                       </div>
                       <div>
                         <h3 className="font-bold text-white">{biz.name}</h3>
@@ -475,8 +490,12 @@ export default function HubPage() {
             href="/b/apotik-tamansari/pos"
             className="flex items-center gap-3 p-4 bg-white rounded-2xl border border-gray-200 hover:border-emerald-400 hover:shadow-md transition-all group"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-              <Pill className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs ring-1 ring-emerald-200 shrink-0">
+              <img
+                src={APOTEK_TAMANSARI_LOGO}
+                alt="Apotek Tamansari"
+                className="w-full h-full object-contain rounded-full"
+              />
             </div>
             <div>
               <span className="text-xs font-bold text-gray-900 block group-hover:text-emerald-600">

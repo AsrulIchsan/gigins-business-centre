@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { APOTEK_TAMANSARI_LOGO } from "@/lib/brand-logo";
 import {
   Calendar,
   Printer,
@@ -864,6 +865,13 @@ export default function LaporanAkuntansiPage() {
 
       {/* PRINT-ONLY HEADER */}
       <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4 text-center">
+        {isPharmacy && (
+          <img
+            src={APOTEK_TAMANSARI_LOGO}
+            alt="Logo Apotek Tamansari"
+            className="w-16 h-16 mx-auto mb-1.5 object-contain"
+          />
+        )}
         <h2 className="text-xl font-black uppercase tracking-wide">{activeBusiness?.name || "Apotik Tamansari"}</h2>
         <p className="text-xs text-slate-600">{activeBusiness?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia."} &bull; Telp/WA: {activeBusiness?.phone || "083121415683"}</p>
         <h3 className="text-sm font-bold uppercase mt-2 tracking-wider">LAPORAN KEUANGAN & TRANSAKSI KASIR RESMI</h3>

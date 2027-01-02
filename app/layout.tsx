@@ -12,7 +12,12 @@ export const metadata: Metadata = {
     "Platform Multi-Business ERP & POS Terpadu menaungi Apotik Tamansari (Farmasi) & Toko Mainan Pasar Lelea (Retail Mainan) dengan FIFO Kedaluwarsa, Satuan Bertingkat, Kasir Mobile & Akuntansi Lengkap.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/logo-apotek-tamansari.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: "/apple-touch-icon.png",
+    shortcut: "/favicon.ico",
   },
 };
 

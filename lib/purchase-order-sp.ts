@@ -15,6 +15,7 @@ import autoTable from "jspdf-autotable";
 export const SP_KEY_PREFIX = "pbf_sp:";
 export const SP_PROFILE_PREFIX = "pbf_sp_profile:";
 export const SP_SIGNATURE_PREFIX = "pbf_sp_signature:";
+export const SP_LOGO_PREFIX = "pbf_sp_logo:";
 export const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
 
 export const OFFICIAL_PHARMACY_INFO = {
@@ -196,7 +197,8 @@ export function buildSpWhatsAppMessage(sp: SpRecord, pdfUrl: string): string {
  */
 export function generateSuratPesananPdfBuffer(
   sp: SpRecord,
-  signatureDataUrl?: string | null
+  signatureDataUrl?: string | null,
+  logoDataUrl?: string | null
 ): Buffer {
   const doc = new jsPDF({
     orientation: "portrait",
@@ -216,21 +218,41 @@ export function generateSuratPesananPdfBuffer(
   doc.rect(0, 0, pageWidth, 6, "F");
 
   // Letterhead (Kop Surat)
-  let y = 16;
+  const hasLogo =
+    isPharmacy &&
+    typeof logoDataUrl === "string" &&
+    (logoDataUrl.startsWith("data:image/jpeg;base64,") ||
+      logoDataUrl.startsWith("data:image/png;base64,"));
+  const logoSize = 20;
+  let letterheadX = marginX;
+  let headerBottomY = 16;
+  if (hasLogo && logoDataUrl) {
+    try {
+      const format = logoDataUrl.startsWith("data:image/png;base64,") ? "PNG" : "JPEG";
+      doc.addImage(logoDataUrl, format, marginX, 10, logoSize, logoSize);
+      letterheadX = marginX + logoSize + 4;
+      headerBottomY = 10 + logoSize;
+    } catch {
+      letterheadX = marginX;
+    }
+  }
+
+  const maxHeaderTextWidth = pageWidth - marginX - 42 - letterheadX;
+  let y = hasLogo ? 14.5 : 16;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(15, 23, 42);
-  doc.text((sp.senderName || OFFICIAL_PHARMACY_INFO.name).toUpperCase(), marginX, y);
+  doc.text((sp.senderName || OFFICIAL_PHARMACY_INFO.name).toUpperCase(), letterheadX, y);
 
-  y += 5.2;
+  y += 5;
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(71, 85, 105);
   const addrText = sp.senderAddress || (isPharmacy ? OFFICIAL_PHARMACY_INFO.address : "");
   if (addrText) {
-    const addrLines = doc.splitTextToSize(addrText, contentWidth - 42);
-    doc.text(addrLines, marginX, y);
-    y += addrLines.length * 3.8;
+    const addrLines = doc.splitTextToSize(addrText, maxHeaderTextWidth);
+    doc.text(addrLines, letterheadX, y);
+    y += addrLines.length * 3.6;
   }
   const line1Parts: string[] = [];
   const phoneText = sp.senderPhone || (isPharmacy ? OFFICIAL_PHARMACY_INFO.phone : "");
@@ -238,8 +260,8 @@ export function generateSuratPesananPdfBuffer(
   if (phoneText) line1Parts.push(`Telp/WA: ${phoneText}`);
   if (izinText) line1Parts.push(`SIA: ${izinText}`);
   if (line1Parts.length > 0) {
-    doc.text(line1Parts.join("   |   "), marginX, y);
-    y += 3.8;
+    doc.text(line1Parts.join("   |   "), letterheadX, y);
+    y += 3.6;
   }
   const line2Parts: string[] = [];
   const sipaText = sp.licenseNumber || (isPharmacy ? OFFICIAL_PHARMACY_INFO.sipa : "");
@@ -247,8 +269,9 @@ export function generateSuratPesananPdfBuffer(
   if (sipaText) line2Parts.push(`${isPharmacy ? "SIPA" : "Izin"}: ${sipaText}`);
   if (straText) line2Parts.push(`STRA: ${straText}`);
   if (line2Parts.length > 0) {
-    doc.text(line2Parts.join("   |   "), marginX, y);
-    y += 3.8;
+    const licenseLines = doc.splitTextToSize(line2Parts.join("   |   "), contentWidth - (letterheadX - marginX));
+    doc.text(licenseLines, letterheadX, y);
+    y += licenseLines.length * 3.6;
   }
 
   // Badge label on top right
@@ -265,7 +288,7 @@ export function generateSuratPesananPdfBuffer(
   );
 
   // Double divider line
-  y = Math.max(y + 1, 29);
+  y = Math.max(y + 1, headerBottomY + 2.5, 31);
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.7);
   doc.line(marginX, y, pageWidth - marginX, y);
