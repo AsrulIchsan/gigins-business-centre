@@ -14,7 +14,22 @@ import autoTable from "jspdf-autotable";
 
 export const SP_KEY_PREFIX = "pbf_sp:";
 export const SP_PROFILE_PREFIX = "pbf_sp_profile:";
+export const SP_SIGNATURE_PREFIX = "pbf_sp_signature:";
 export const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
+
+export const OFFICIAL_PHARMACY_INFO = {
+  name: "APOTEK TAMANSARI",
+  address:
+    "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+  phone: "083121415683",
+  izinApotek: "17062501117540004",
+  apjName: "apt. SATRIO, S.Farm",
+  apjRole: "Apoteker Penanggung Jawab",
+  sipa: "503/0262/SIPA/BIDANG PERIZINAN/2026",
+  stra: "TO000001131968847",
+  practiceHours: "Senin s/d Jumat, Pukul 16.00–21.00 WIB",
+  city: "Indramayu",
+};
 
 export type SpType = "REGULER" | "OOT" | "PREKURSOR" | "PSIKOTROPIKA" | "UMUM";
 export type SpStatus = "DRAFT" | "SENT" | "COMPLETED";
@@ -38,6 +53,8 @@ export interface SpProfile {
   responsibleName: string;
   responsibleRole: string;
   licenseNumber: string; // SIPA / SIA / NIB
+  straNumber?: string;
+  izinNumber?: string;
   city: string;
 }
 
@@ -59,6 +76,8 @@ export interface SpRecord {
   responsibleName: string;
   responsibleRole: string;
   licenseNumber: string;
+  straNumber?: string;
+  izinNumber?: string;
   city: string;
   notes: string;
   items: SpItem[];
@@ -87,14 +106,27 @@ export function getDefaultSpProfile(
   businessPhone?: string | null
 ): SpProfile {
   const isPharmacy = businessType === "PHARMACY";
+  if (isPharmacy) {
+    return {
+      businessName: OFFICIAL_PHARMACY_INFO.name,
+      address: businessAddress || OFFICIAL_PHARMACY_INFO.address,
+      phone: businessPhone || OFFICIAL_PHARMACY_INFO.phone,
+      responsibleName: OFFICIAL_PHARMACY_INFO.apjName,
+      responsibleRole: OFFICIAL_PHARMACY_INFO.apjRole,
+      licenseNumber: OFFICIAL_PHARMACY_INFO.sipa,
+      straNumber: OFFICIAL_PHARMACY_INFO.stra,
+      izinNumber: OFFICIAL_PHARMACY_INFO.izinApotek,
+      city: OFFICIAL_PHARMACY_INFO.city,
+    };
+  }
   return {
-    businessName: businessName || "Apotik Tamansari",
+    businessName: businessName || "Toko",
     address: businessAddress || "",
     phone: businessPhone || "",
     responsibleName: "",
-    responsibleRole: isPharmacy ? "Apoteker Penanggung Jawab" : "Pemilik / Penanggung Jawab",
+    responsibleRole: "Pemilik / Penanggung Jawab",
     licenseNumber: "",
-    city: isPharmacy ? "Indramayu" : "",
+    city: "",
   };
 }
 
@@ -160,8 +192,12 @@ export function buildSpWhatsAppMessage(sp: SpRecord, pdfUrl: string): string {
 /**
  * Generates a formal Indonesian A4 PDF (210mm x 297mm) binary Buffer for a Surat Pesanan.
  * Zero HPP/cost/margin fields ever rendered.
+ * Optional `signatureDataUrl` (stored privately in Neon AppSetting) is embedded only for PHARMACY SPs.
  */
-export function generateSuratPesananPdfBuffer(sp: SpRecord): Buffer {
+export function generateSuratPesananPdfBuffer(
+  sp: SpRecord,
+  signatureDataUrl?: string | null
+): Buffer {
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -184,23 +220,35 @@ export function generateSuratPesananPdfBuffer(sp: SpRecord): Buffer {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(15, 23, 42);
-  doc.text((sp.senderName || "APOTIK TAMANSARI").toUpperCase(), marginX, y);
+  doc.text((sp.senderName || OFFICIAL_PHARMACY_INFO.name).toUpperCase(), marginX, y);
 
-  y += 5.5;
+  y += 5.2;
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  if (sp.senderAddress) {
-    const addrLines = doc.splitTextToSize(sp.senderAddress, contentWidth - 40);
+  const addrText = sp.senderAddress || (isPharmacy ? OFFICIAL_PHARMACY_INFO.address : "");
+  if (addrText) {
+    const addrLines = doc.splitTextToSize(addrText, contentWidth - 42);
     doc.text(addrLines, marginX, y);
-    y += addrLines.length * 4;
+    y += addrLines.length * 3.8;
   }
-  const contactParts: string[] = [];
-  if (sp.senderPhone) contactParts.push(`Telp/WA: ${sp.senderPhone}`);
-  if (sp.licenseNumber) contactParts.push(`${isPharmacy ? "SIA/SIPA" : "Izin"}: ${sp.licenseNumber}`);
-  if (contactParts.length > 0) {
-    doc.text(contactParts.join("   |   "), marginX, y);
-    y += 4.5;
+  const line1Parts: string[] = [];
+  const phoneText = sp.senderPhone || (isPharmacy ? OFFICIAL_PHARMACY_INFO.phone : "");
+  const izinText = sp.izinNumber || (isPharmacy ? OFFICIAL_PHARMACY_INFO.izinApotek : "");
+  if (phoneText) line1Parts.push(`Telp/WA: ${phoneText}`);
+  if (izinText) line1Parts.push(`Izin Apotek: ${izinText}`);
+  if (line1Parts.length > 0) {
+    doc.text(line1Parts.join("   |   "), marginX, y);
+    y += 3.8;
+  }
+  const line2Parts: string[] = [];
+  const sipaText = sp.licenseNumber || (isPharmacy ? OFFICIAL_PHARMACY_INFO.sipa : "");
+  const straText = sp.straNumber || (isPharmacy ? OFFICIAL_PHARMACY_INFO.stra : "");
+  if (sipaText) line2Parts.push(`${isPharmacy ? "SIPA" : "Izin"}: ${sipaText}`);
+  if (straText) line2Parts.push(`STRA: ${straText}`);
+  if (line2Parts.length > 0) {
+    doc.text(line2Parts.join("   |   "), marginX, y);
+    y += 3.8;
   }
 
   // Badge label on top right
@@ -360,7 +408,7 @@ export function generateSuratPesananPdfBuffer(sp: SpRecord): Buffer {
   }
 
   // Ensure signature block fits on page
-  const signatureNeeded = 48;
+  const signatureNeeded = isPharmacy ? 58 : 48;
   if (y + signatureNeeded > pageHeight - 16) {
     doc.addPage();
     y = 22;
@@ -379,20 +427,63 @@ export function generateSuratPesananPdfBuffer(sp: SpRecord): Buffer {
   doc.text(closingLines, marginX, y);
   y += closingLines.length * 4.5 + 8;
 
-  // Signature block (right side — blank space with pharmacy/business name only)
-  const sigX = pageWidth - marginX - 66;
-  const placeDate = `${sp.city ? `${sp.city}, ` : ""}${formatSpDateIndo(sp.orderDate)}`;
+  // Signature block (right side)
+  const sigX = pageWidth - marginX - 72;
+  const sigCenterX = sigX + 36;
+  const cityText = sp.city || (isPharmacy ? OFFICIAL_PHARMACY_INFO.city : "");
+  const placeDate = `${cityText ? `${cityText}, ` : ""}${formatSpDateIndo(sp.orderDate)}`;
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "normal");
-  doc.text(placeDate, sigX + 33, y, { align: "center" });
-  y += 5;
+  doc.text(placeDate, sigCenterX, y, { align: "center" });
+  y += 4.8;
   doc.setFont("helvetica", "bold");
-  doc.text(sp.senderName || "Apotik Tamansari", sigX + 33, y, { align: "center" });
-  y += 26;
+  doc.text(sp.senderName || OFFICIAL_PHARMACY_INFO.name, sigCenterX, y, { align: "center" });
 
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.3);
-  doc.line(sigX + 8, y, sigX + 58, y);
+  if (isPharmacy) {
+    y += 4.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text(sp.responsibleRole || OFFICIAL_PHARMACY_INFO.apjRole, sigCenterX, y, {
+      align: "center",
+    });
+
+    if (signatureDataUrl && signatureDataUrl.startsWith("data:image/png;base64,")) {
+      try {
+        // Aspect ratio of cropped signature (174x66 -> ~2.636)
+        const imgW = 42;
+        const imgH = 16;
+        doc.addImage(signatureDataUrl, "PNG", sigCenterX - imgW / 2, y + 2.5, imgW, imgH);
+      } catch {
+        // fallback cleanly to blank space
+      }
+      y += 22;
+    } else {
+      y += 24;
+    }
+
+    const apjName = sp.responsibleName || OFFICIAL_PHARMACY_INFO.apjName;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text(apjName, sigCenterX, y, { align: "center" });
+    const nameW = Math.min(68, Math.max(40, doc.getTextWidth(apjName) + 6));
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.3);
+    doc.line(sigCenterX - nameW / 2, y + 1, sigCenterX + nameW / 2, y + 1);
+    y += 4.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    const sipaLabel = sp.licenseNumber || OFFICIAL_PHARMACY_INFO.sipa;
+    const straLabel = sp.straNumber || OFFICIAL_PHARMACY_INFO.stra;
+    doc.text(`SIPA: ${sipaLabel}`, sigCenterX, y, { align: "center" });
+    y += 3.5;
+    doc.text(`STRA: ${straLabel}`, sigCenterX, y, { align: "center" });
+  } else {
+    y += 26;
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.3);
+    doc.line(sigCenterX - 25, y, sigCenterX + 25, y);
+  }
 
   // Page numbers footer
   const totalPages = doc.getNumberOfPages();

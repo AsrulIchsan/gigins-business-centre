@@ -158,12 +158,12 @@ export function generateThermalReceiptHtml(
     ${
       data.businessAddress
         ? `<div class="receipt-subtitle">${escapeHtml(data.businessAddress)}</div>`
-        : `<div class="receipt-subtitle">Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261</div>`
+        : `<div class="receipt-subtitle">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat</div>`
     }
     ${
       data.businessPhone
         ? `<div class="receipt-subtitle">Telp: ${escapeHtml(data.businessPhone)}</div>`
-        : `<div class="receipt-subtitle">Telp: 022-2501234</div>`
+        : `<div class="receipt-subtitle">Telp/WA: 083121415683</div>`
     }
     ${
       data.licenseNumber

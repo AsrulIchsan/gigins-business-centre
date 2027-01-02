@@ -608,7 +608,7 @@ export default function WebstoreSettingsPage() {
                     onChange={(e) =>
                       setSettings((prev) => ({ ...prev, whatsappNumber: e.target.value }))
                     }
-                    placeholder="Contoh: 08122334455"
+                    placeholder="Contoh: 083121415683"
                     className="h-9 text-xs font-mono rounded-lg"
                   />
                   <p className="text-[10px] text-slate-400 mt-1">

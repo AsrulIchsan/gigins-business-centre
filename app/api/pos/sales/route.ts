@@ -158,8 +158,8 @@ export async function GET(request: NextRequest) {
         change: Number(meta.change ?? 0),
         cashier: single.createdBy?.name || "Kasir",
         businessName: single.business?.name || "Apotik Tamansari",
-        businessAddress: single.business?.address || "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-        businessPhone: single.business?.phone || "022-2501234",
+        businessAddress: single.business?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+        businessPhone: single.business?.phone || "083121415683",
         status: single.status as PosSaleRecord["status"],
         createdAt: single.createdAt.toISOString(),
       };
@@ -256,8 +256,8 @@ export async function GET(request: NextRequest) {
         change: Number(meta.change ?? 0),
         cashier: s.createdBy?.name || "Kasir",
         businessName: s.business?.name || "Apotik Tamansari",
-        businessAddress: s.business?.address || "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-        businessPhone: s.business?.phone || "022-2501234",
+        businessAddress: s.business?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+        businessPhone: s.business?.phone || "083121415683",
         status: s.status as PosSaleRecord["status"],
         createdAt: s.createdAt.toISOString(),
       };

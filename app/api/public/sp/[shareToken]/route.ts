@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   SP_KEY_PREFIX,
+  SP_SIGNATURE_PREFIX,
   SHARE_TOKEN_RE,
   SpRecord,
   buildSpFileName,
@@ -50,7 +51,18 @@ export async function GET(
       return new NextResponse("Surat Pesanan kosong.", { status: 404 });
     }
 
-    const pdfBuffer = generateSuratPesananPdfBuffer(sp);
+    let signatureDataUrl: string | null = null;
+    if (sp.businessType === "PHARMACY") {
+      const sigRow = await prisma.appSetting.findUnique({
+        where: { key: `${SP_SIGNATURE_PREFIX}${sp.businessSlug || "apotik-tamansari"}` },
+        select: { value: true },
+      });
+      if (sigRow?.value?.startsWith("data:image/png;base64,")) {
+        signatureDataUrl = sigRow.value;
+      }
+    }
+
+    const pdfBuffer = generateSuratPesananPdfBuffer(sp, signatureDataUrl);
     const fileName = buildSpFileName(sp.spNumber);
     const { searchParams } = new URL(request.url);
     const isPreview = searchParams.get("preview") === "1";

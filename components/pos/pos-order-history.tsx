@@ -112,8 +112,8 @@ interface PosOrderHistoryProps {
 export default function PosOrderHistory({
   businessSlug = "apotik-tamansari",
   businessName = "Apotik Tamansari",
-  businessAddress = "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-  businessPhone = "022-2501234",
+  businessAddress = "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+  businessPhone = "083121415683",
   currentCashier: propCashier,
   onLoadOrderToPOS,
   onSwitchToCashier,
@@ -560,7 +560,7 @@ export default function PosOrderHistory({
       businessName,
       businessAddress,
       businessPhone,
-      licenseNumber: "SIPA: 19850412/SIPA-32.73/2022",
+      licenseNumber: "SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026",
       saleNumber: order.orderNumber,
       date: new Date(order.createdAt),
       cashier: order.cashierName || currentCashier,
@@ -1470,7 +1470,7 @@ export default function PosOrderHistory({
                 <p className="font-bold text-sm tracking-wide">{businessName}</p>
                 <p className="text-[11px] text-slate-500">{businessAddress}</p>
                 <p className="text-[11px] text-slate-500">Telp: {businessPhone}</p>
-                <p className="text-[10px] text-slate-400">SIPA: 19850412/SIPA-32.73/2022</p>
+                <p className="text-[10px] text-slate-400">Izin Apotek: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
               </div>
 
               {/* Info Transaksi */}

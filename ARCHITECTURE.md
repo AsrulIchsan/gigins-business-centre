@@ -1,8 +1,8 @@
-# ARCHITECTURE.md — Apotik Tamansari Pharmacy Management System
+# ARCHITECTURE.md — Gigin's Business Centre (Multi-Business ERP & POS)
 
-> **Versi Dokumen:** 1.1.0  
-> **Tanggal:** 29 Desember 2026  
-> **Status:** Living Document — diperbarui sesuai kondisi produksi aktual (`gigins-business-centre`)
+> **Versi Dokumen:** 2.1.0  
+> **Tanggal:** 2 Januari 2027  
+> **Status:** Living Document — disinkronkan dengan kondisi produksi aktual (`gigins-business-centre`)
 
 ---
 
@@ -32,24 +32,47 @@
 
 ### 1.1 Deskripsi Sistem
 
-**Apotik Tamansari** adalah sistem manajemen apotek berbasis web yang dirancang untuk mengelola seluruh operasional apotek modern secara terintegrasi — mulai dari manajemen stok obat dengan metode FIFO, transaksi pembelian dari PBF (Pedagang Besar Farmasi), transaksi penjualan di kasir (POS), hingga pelaporan akuntansi otomatis dan integrasi kanal penjualan online.
+**Gigin's Business Centre** adalah platform ERP, POS, dan Webstore **multi-bisnis** berbasis web yang menggunakan satu codebase dan satu database **Neon Postgres** dengan isolasi data ketat per unit bisnis (`businessId` / `slug`):
 
-### 1.2 Target Pengguna
+| Unit Bisnis | Slug | Tipe (`BusinessType`) | Catatan Utama |
+|---|---|---|---|
+| **APOTEK TAMANSARI** | `apotik-tamansari` | `PHARMACY` | POS, FIFO batch/expired, PBF, Pesanan (SP PBF PDF A4), Webstore publik (`/store`), Tanya Asisten Obat AI (staf & publik) |
+| **Toko Mainan Pasar Lelea** | `toko-mainan-pasar-lelea` | `RETAIL_TOYS` | POS, produk `Coin` (1 Coin Rp 1.500 / Paket 4 Coin Rp 5.000), 12 varian `ICE CREAM / AICE`, Master Data tanpa kolom Expired, Stok Menipis & Terlaris riil |
+| **Toko Plastik** | `toko-plastik` | `RETAIL_PLASTIC` | POS, Master Data tanpa kolom Expired, Stok, Laporan Owner |
 
-| Peran | Deskripsi |
+#### Identitas Resmi APOTEK TAMANSARI
+
+| Field | Nilai Resmi |
 |---|---|
-| **Admin / Pemilik** | Akses penuh ke seluruh modul, laporan keuangan, dan konfigurasi sistem |
-| **Apoteker** | Verifikasi resep, manajemen obat keras, persetujuan retur |
-| **TTK / Kasir** | Transaksi penjualan, input pembelian, stok opname harian |
-| **Manajer** | Dashboard analitik, laporan laba-rugi, monitoring stok |
+| **Nama Usaha** | `APOTEK TAMANSARI` (slug sistem: `apotik-tamansari`) |
+| **No. Telp / WA** | `083121415683` (`wa.me/6283121415683`) |
+| **Izin Apotek** | `17062501117540004` |
+| **Apoteker Penanggung Jawab (APJ)** | `apt. SATRIO, S.Farm` |
+| **Nomor SIPA** | `503/0262/SIPA/BIDANG PERIZINAN/2026` |
+| **Nomor STRA** | `TO000001131968847` |
+| **Hari & Jam Praktik APJ** | Senin s/d Jumat, Pukul 16.00–21.00 WIB |
+| **Alamat Lengkap** | Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia. |
+| **Tanda Tangan APJ (SPB)** | Disimpan privat di Neon Postgres `AppSetting` (`pbf_sp_signature:apotik-tamansari`, **tidak** disimpan di `public/` maupun Git), otomatis di-render pada PDF A4 Surat Pesanan PBF |
+
+### 1.2 Target Pengguna & Hierarki Peran
+
+| Peran | Cakupan | Ringkasan Akses |
+|---|---|---|
+| **DEVELOPER** | Konsol lisensi (`/login-dev`, `/dev`) + lintas seluruh bisnis | Peran terisolasi di atas `OWNER` (tidak muncul di RBAC maupun audit log bisnis); mengelola aktivasi/toggle langganan, harga promo 30/365 hari, QRIS, persetujuan bukti transfer & generate token CSPRNG |
+| **OWNER** | Lintas seluruh bisnis (`/hub`) | Akses penuh: kelola akun, PBF & tagihan jatuh tempo H-7, Pesanan (SP PBF), Laporan, Laba Rugi (HPP FIFO riil + Beban Operasional), Neraca Keuangan riil, Pengaturan Webstore, WA Marketing/Laporan Harian, Token & Langganan (`/hub/subscription`), dan **Paksa Refresh / Cabut Semua Sesi** |
+| **MANAGER / MANAJER** | Terisolasi per bisnis yang ditugaskan | Operasional cabang, Master Data, kelola foto produk Webstore cabang; **tanpa akses** `/hub`, `/dev`, PBF, Laporan, Akuntansi, Laba Rugi, Neraca Keuangan, dan manajemen user |
+| **KASIR** | Terisolasi per bisnis yang ditugaskan | Transaksi POS (edit/callback invoice & hapus riwayat transaksi), **Master Data penuh** (nama, lokasi rak, harga jual, HPP, stok & batch); **khusus Kasir Apotik** juga mendapat akses **Pesanan (SP PBF)** (`/inventory/pesanan`); **tanpa akses** `/hub`, `/dev`, PBF & Tagihan, Laporan, Akuntansi, Laba Rugi, dan Neraca Keuangan |
+| **Publik (Tanpa Login)** | Kanal publik terbatas | Webstore `/store` (hanya harga ecer & stok > 0), chat AI apotek `/[businessSlug]/tanya-asisten-ai` (`PHARMACY`-only), dan download PDF A4 SP via token acak CSPRNG `/api/public/sp/[shareToken]` |
 
 ### 1.3 Design Philosophy
 
-- **Mobile-First**: Modul kasir, input pembelian, dan stok opname dioptimalkan untuk smartphone
-- **Offline-Capable**: Transaksi POS dapat berlanjut saat koneksi terputus (PWA + local queue)
-- **Audit-Ready**: Setiap mutasi stok dan transaksi keuangan menghasilkan jejak audit (audit trail) otomatis
-- **FIFO Strict**: Pengurangan stok selalu mengikuti urutan batch paling cepat kedaluwarsa
-- **Double-Entry Accounting**: Setiap transaksi bisnis menghasilkan jurnal akuntansi ganda secara otomatis
+- **Adaptive Web Design (Single UI, Fluid Scale)**: Tidak memisahkan menu HP vs Desktop — menggunakan `font-size: clamp(15px, 0.65vw + 9.5px, 19.2px)` (menggantikan CSS `zoom`), `100dvh`, `viewport-fit=cover`, `.safe-bottom`, dan grid/tabel responsif lintas HP–tablet–desktop (~120% nyaman di monitor lebar tanpa memotong modal atau POS)
+- **Single Source of Truth**: Seluruh katalog, batch, transaksi POS, beban operasional, SP PBF, konfigurasi WA, dan langganan tersimpan di **Neon Postgres** (cache legacy transaksi POS `localStorage` telah dihapus)
+- **Audit-Ready & Zero Fake Data**: Mutasi stok/batch menghasilkan `StockCard` dan `ActivityLog`; tanggal expired tidak diisi otomatis dengan placeholder (`2027-12-31` sudah dihapus dan dikosongkan ke `NULL`); kolom `Expired` disembunyikan untuk unit non-apotek (`Toko Mainan` & `Toko Plastik`)
+- **FIFO / FEFO Strict**: Pengurangan stok selalu memprioritaskan batch dengan `expiredDate` terdekat (`NULLS LAST`)
+- **Double-Entry & Real COGS Accounting**: Laba Rugi menggunakan HPP FIFO riil + `OperatingExpense` harian/bulanan pro-rata; Neraca Keuangan membaca saldo riil `ProductBatch`, `Purchase`, `Sale`, dan `OperatingExpense`
+- **Riwayat Pesanan Fokus Kanal Aktif**: Kanal `KlikDokter` dan `Marketplace` telah dihapus — hanya menampilkan `Kasir POS (Offline)` dan `Webstore Apotik`
+- **Safe Zero-Mismatch Deploy**: `VersionWatcher` mendeteksi deploy baru otomatis tanpa memotong transaksi POS yang sedang berjalan, ditambah `IdleAutoRefresh` 30 menit dan kontrol `global_session_epoch`
 
 ---
 
@@ -92,7 +115,8 @@
 | **Custom JWT + HTTP-Only Cookie** | `jose` 6.2.17 (`HS256`) | Sesi `session_token` (`HttpOnly`, `Secure`, `SameSite=Lax`, expired 7 hari) menggunakan `NEXTAUTH_SECRET` wajib (fail-closed, tanpa fallback hardcoded) |
 | **bcryptjs** | 3.0.3 (cost 12) | Password hashing untuk akun internal (`User`) dan pelanggan Webstore (`Customer.passwordHash`) |
 | **zod** | **3.25.76** | Validasi skema ketat di seluruh API route |
-| **Google Gemini (`@google/genai`)** | 3.6.1 | Asisten Apoteker Pintar (`/api/b/[businessSlug]/ai-pharmacist`), prioritas model `gemini-2.5-flash` dengan stok live DB |
+| **Google Gemini (`@google/genai`)** | 3.6.1 | Asisten Apoteker Pintar staf (`/api/b/[businessSlug]/ai-pharmacist`) & publik (`/api/public/[businessSlug]/ai-pharmacist`), model utama **`gemini-3.5-flash-lite`** dengan fallback **`gemini-3.8-flash`** (model lama `2.5-flash`/`2.0-flash` sudah deprecated) |
+| **Session Control & Auto-Update** | Internal (`lib/session-control.ts`, `lib/version-sync.ts`) | `global_session_epoch` & `force_reload_nonce` di `AppSetting`, `IdleAutoRefresh` 30 menit, dan `VersionWatcher` (polling `/api/version` tiap 60 detik + tunda reload saat POS sibuk) |
 
 ### 2.5 State Management & Data Fetching
 
@@ -174,37 +198,56 @@ flowchart TD
     APIROUTES --> GEMINI
 ```
 
-> **Catatan Deployment Aktual (Desember 2026):**  
-> - Proyek Vercel aktif: **`gigins-business-centre`** (`https://gigins-business-centre.vercel.app`, terpisah dari proyek `pos-apotik-tamansari`).  
-> - Penyimpanan file JSON lokal (`data/*.json`), `lib/audit-storage.ts`, dan fallback `/tmp` **telah dihapus seluruhnya**. Seluruh data operasional (akun, audit/login log, produk/batch, transaksi POS, pesanan online, pengaturan webstore, dan registrasi pelanggan) tersimpan permanen di **Neon Postgres**.  
-> - Aset PWA publik `/manifest.json` dan `/favicon.ico` dikecualikan dari redirect middleware sehingga berjalan tanpa error `404` maupun `Syntax error`.
-    APIROUTES --> VMEDIMART
-    APIROUTES --> KLIKDOKTER
-    APIROUTES --> WEBSTORE
-    APIROUTES --> PAYMENT
-```
+> **Catatan Deployment Aktual (30 Desember 2026):**  
+> - Proyek Vercel aktif: **`gigins-business-centre`** (`https://gigins-business-centre.vercel.app`, region fungsi **`sin1` Singapore** via `vercel.json`).  
+> - Database produksi: **Neon Postgres** (`gigins-business-centre-db`, `ap-southeast-1` Singapore), satu-satunya sumber kebenaran data operasional.  
+> - Penyimpanan file JSON lokal (`data/*.json`), `lib/audit-storage.ts`, fallback `/tmp`, serta cache transaksi POS `localStorage["gigins_recent_pos_sales"]` **telah dihapus seluruhnya**.  
+> - Aset PWA publik `/manifest.json` dan `/favicon.ico` dikecualikan dari redirect middleware.
 
-### 3.2 App Router Structure
+### 3.2 App Router & API Endpoint Structure (Aktual)
 
-```
+```text
 app/
-├── (auth)/                    # Route group — tidak butuh layout utama
-│   ├── login/
-│   └── forgot-password/
-├── (dashboard)/               # Route group — semua halaman butuh auth
-│   ├── layout.tsx             # Sidebar + header layout
-│   ├── page.tsx               # Dashboard utama
-│   ├── master/                # Domain: Master Data & Stok
-│   ├── pembelian/             # Domain: Transaksi Pembelian & PBF
-│   ├── penjualan/             # Domain: Transaksi Penjualan & POS
-│   ├── crm/                   # Domain: CRM & Marketing
-│   └── laporan/               # Domain: Laporan & Akuntansi
-├── (mobile)/                  # Route group — layout mobile-first
-│   ├── kasir/                 # POS mobile
-│   ├── input-pembelian/       # Input faktur mobile
-│   └── opname/                # Stok opname mobile
+├── login/ & login-dev/                 # Autentikasi staf & login terisolasi khusus DEVELOPER
+├── dev/                                # Konsol Developer: toggle langganan, harga 30/365 hr, QRIS, approval bukti transfer, generate token CSPRNG
+├── hub/                                # Portal Owner lintas bisnis, Audit Logs, Access Control, Token & Langganan (/hub/subscription), Paksa Refresh Semua Sesi
+├── b/[businessSlug]/                   # Wrapper rute multi-bisnis (validasi akses & epoch sesi server-side)
+├── [businessSlug]/tanya-asisten-ai/    # Chat AI apotek publik (PHARMACY-only, tanpa login)
+├── store/                              # Webstore publik (katalog live Neon + foto biner lazy-load)
+├── pos/                                # POS add-item model, navigasi keyboard ↑↓/Enter/Esc, edit callback invoice
+├── master/obat/                        # MASTER DATA (DAN PBF untuk OWNER): harga Rp/HPP/margin, lokasi rak inline, batch/tgl beli/expired (non-apotek tanpa expired), sort
+├── inventory/pbf/                      # PBF & tagihan + kompresi foto invoice <1MB + alert H-7 (OWNER only)
+├── inventory/pesanan/                  # Pesanan / SPB PBF sederhana (semua produk default, filter opsional stok rendah, item manual, Strip→Box, PDF A4 + WA link; OWNER & Kasir Apotik)
+├── inventory/kartu-stok/ & opname/     # Kartu stok & stok opname
+├── crm/whatsapp/                       # WA Marketing: QR Bridge (scripts/wa-bridge/ text-only), blast bertahap aman (maks 25/batch), log WaLog, notif Owner otomatis
+├── laporan/ & akuntansi/               # Laporan + tombol Kirim Laporan WA harian, Laba Rugi riil, Beban Operasional, Neraca riil (OWNER only; stok-alert terbuka)
+├── settings/webstore/                  # Pengaturan Webstore + tab Foto Produk (upload/kamera <1MB + filter foto)
 └── api/
-    └── v1/                    # Semua API routes
+    ├── auth/login, login-dev, logout, me # JWT HttpOnly cookie + GET /api/auth/logout cookie-clearing redirect
+    ├── admin/users                     # OWNER only CRUD akun (DEVELOPER disembunyikan)
+    ├── admin/sessions/revoke-all       # OWNER only bump global_session_epoch & force_reload_nonce
+    ├── dev/subscription & payment-proofs # STRICT DEVELOPER-only (403 untuk OWNER/staff)
+    ├── subscription/status, redeem, proofs, proof-image/[id] # Status, redeem atomik, upload bukti opsional (<1MB), paket 30 hr (Rp 499k) & 365 hr (Rp 4.999k)
+    ├── version                         # Public no-store: build version, sessionEpoch, forceReloadNonce
+    ├── hub/summary                     # OWNER summary lintas unit bisnis (DEVELOPER tidak dihitung)
+    ├── products                        # Auth + isolasi bisnis; GET single SQL json_agg; POST/PUT + batch CRUD & location
+    ├── pos/checkout & pos/sales        # Transaksi atomik FIFO + jurnal + callback edit + hapus riwayat + notif WA Owner non-blocking
+    ├── inventory/pbf                   # OWNER only CRUD tagihan PBF + foto terkompresi + alert H-7
+    ├── inventory/pesanan               # OWNER / DEVELOPER / Kasir Apotik CRUD SP PBF (disimpan di AppSetting `pbf_sp:<token>`)
+    ├── public/sp/[shareToken]          # Public CSPRNG 192-bit token: stream PDF A4 real (jsPDF + jspdf-autotable) + TTD APJ privat (`pbf_sp_signature:<slug>`)
+    ├── laporan/fast-moving             # Agregasi riil SaleItem × conversionFactor + stok & rekomendasi restock (tanpa HPP/margin)
+    ├── wa/config, session, customers, send, blast, logs, daily-report # Gateway jujur BRIDGE/FONNTE/MANUAL + laporan harian WA
+    ├── expenses                        # OWNER only CRUD OperatingExpense (DAILY/MONTHLY)
+    ├── balance-sheet                   # OWNER only Neraca riil + opening balance AppSetting
+    ├── online-orders                   # Auth staf untuk proses/ubah status; tracking publik tervalidasi order+HP; notif WA Owner
+    ├── audit-logs                      # OWNER/MANAGER scoped read (DEVELOPER tidak tercatat); auth POST
+    ├── store/products                  # Public katalog ritel (tanpa HPP/supplier/dataUrl; hanya stok > 0)
+    ├── store/product-image/[productId] # Public binary image streaming (max-age=86400)
+    ├── store/product-photos            # OWNER/MANAGER cabang: list/filter/upload (<1MB)/hapus ProductImage
+    ├── store/settings & store/auth     # Settings (GET publik, POST OWNER/MANAGER Apotik) & customer bcrypt auth
+    ├── b/[businessSlug]/ai-pharmacist  # Auth staf + isolasi bisnis apotek (Gemini 3.5 Flash-Lite / 3.8 Flash)
+    ├── public/[businessSlug]/ai-pharmacist # Publik PHARMACY-only, rate-limit 15 req/min/IP, strip productId/HPP/supplier
+    └── webhooks/online-order           # Verifikasi x-webhook-secret fail-closed (timingSafeEqual)
 ```
 
 ### 3.3 Request Flow & Middleware
@@ -552,19 +595,16 @@ erDiagram
 
 | Kelompok | Tabel Utama | Deskripsi |
 |---|---|---|
-| **Master Obat** | `Obat`, `SatuanObat`, `Kategori`, `Supplier` | Data master produk farmasi dengan hierarki satuan |
-| **Batch & Stok** | `Batch`, `KartuStok` | FIFO batch tracking, mutasi stok, stok opname |
-| **Harga & Margin** | `HargaLog`, `MarginSetting` | Riwayat perubahan harga jual dan setting margin |
-| **Konsinyasi** | `Konsinyasi`, `KonsinyasiLog` | Tracking stok titipan supplier dan tagihan terjual |
-| **Pembelian** | `PurchaseOrder`, `Pembelian`, `DetailPembelian`, `ReturPembelian` | Alur pembelian dari PO hingga penerimaan dan retur |
-| **Penjualan** | `Penjualan`, `DetailPenjualan`, `Pembayaran`, `ReturPenjualan` | Transaksi kasir, resep, racikan, multi-payment |
-| **Hutang-Piutang** | `HutangPBF`, `PiutangPelanggan`, `Pembayaran` | AR/AP management dengan jatuh tempo |
-| **CRM** | `Member`, `TierMember`, `Promo`, `PromoRule` | Loyalty program, diskon, promo member |
-| **WhatsApp** | `WATemplate`, `WALog` | Template pesan dan log pengiriman |
-| **Online Order** | `OnlineOrder`, `KanalOnline` | Order masuk dari platform eksternal |
-| **Shift** | `Shift`, `ShiftKas` | Manajemen shift kasir dan rekonsiliasi kas |
-| **Akuntansi** | `CoA`, `Jurnal`, `DetailJurnal` | Chart of accounts, buku jurnal ganda |
-| **User & Auth** | `User`, `Role`, `Permission`, `RolePermission` | RBAC dan autentikasi |
+| **Multi-Business & Auth** | `Business`, `User`, `UserBusinessAccess`, `LoginHistory`, `ActivityLog`, `AuditLog` | Isolasi tenant per `businessId`, RBAC per bisnis, audit login & aktivitas |
+| **Master Produk** | `Product`, `ProductCategory`, `Unit`, `ProductUnit`, `ProductBarcode`, `Supplier` | Hierarki satuan ketat sesuai DB, kolom **`Product.location`** (lokasi rak obat/produk, nullable) |
+| **Foto Produk Webstore** | `ProductImage` | Tabel 1-to-1 terpisah (`productId` PK FK cascade, `dataUrl` `<1MB`, `sizeBytes`, `updatedAt`) agar tabel `Product` tetap ringan |
+| **Batch & Stok** | `ProductBatch`, `StockCard`, `StockOpname`, `StockOpnameItem` | **`purchaseDate DateTime?`**, **`expiredDate DateTime?`** (nullable, FEFO `NULLS LAST`), mutasi `StockCard` atomik |
+| **Harga & Margin** | `PriceHistory` | Riwayat perubahan harga jual dari Master Data |
+| **Pembelian & PBF** | `PurchaseOrder`, `Purchase`, `PurchaseItem`, `PurchaseReturn`, `PurchasePayment` | Faktur PBF, jatuh tempo H-7, foto invoice terkompresi `<1MB` |
+| **Penjualan & POS** | `Sale`, `SaleItem`, `SalePayment`, `SaleReturn`, `Shift` | Transaksi atomik FIFO, HPP riil di `SaleItem.costPrice`, edit/callback invoice |
+| **Online & CRM** | `OnlineOrder`, `OnlineOrderItem`, `Customer`, `MemberTier`, `Doctor`, `Promo` | Order webstore & eksternal, autentikasi customer bcrypt |
+| **Akuntansi & Beban Riil** | `ChartOfAccount`, `JournalEntry`, `JournalEntryLine`, `OperatingExpense` | Jurnal ganda otomatis & beban operasional **`DAILY`/`MONTHLY`** (`GAJI`, `UTILITAS`, `PENYUSUTAN`, `SEWA`, `LAINNYA`) |
+| **Konfigurasi Global** | `AppSetting` | `webstore_settings`, `balance_sheet_opening:<slug>`, `global_session_epoch`, `force_reload_nonce` |
 
 ---
 
@@ -1776,25 +1816,23 @@ export const waWorker = new Worker('wa-queue', async (job) => {
 | `TTK` | Teknisi Teknis Kefarmasian / Kasir — POS, pembelian, opname |
 | `MANAJER` | Laporan, analitik, dashboard — read-only untuk operasional |
 
-### 15.2 Permission Matrix
+### 15.2 Permission Matrix (Aktual — Desember 2026)
 
-| Modul | ADMIN | APOTEKER | TTK | MANAJER |
+| Modul / Endpoint | OWNER | MANAGER | KASIR | Publik |
 |---|---|---|---|---|
-| Master Obat — Lihat | ✅ | ✅ | ✅ | ✅ |
-| Master Obat — Edit | ✅ | ✅ | ❌ | ❌ |
-| Harga Jual — Edit | ✅ | ✅ | ❌ | ❌ |
-| Pembelian — Input | ✅ | ✅ | ✅ | ❌ |
-| Pembelian — Approval Retur | ✅ | ✅ | ❌ | ❌ |
-| Penjualan — POS | ✅ | ✅ | ✅ | ❌ |
-| Penjualan — Retur | ✅ | ✅ | ❌ | ❌ |
-| Stok Opname | ✅ | ✅ | ✅ | ❌ |
-| CRM / Member | ✅ | ✅ | ✅ | ✅ |
-| WhatsApp — Broadcast | ✅ | ✅ | ❌ | ❌ |
-| Laporan Shift | ✅ | ❌ | ✅ (shift sendiri) | ✅ |
-| Laporan Keuangan | ✅ | ❌ | ❌ | ✅ |
-| Akuntansi | ✅ | ❌ | ❌ | ✅ |
-| User Management | ✅ | ❌ | ❌ | ❌ |
-| Konfigurasi Sistem | ✅ | ❌ | ❌ | ❌ |
+| Portal `/hub`, `/api/hub/summary` | ✅ | ❌ (`307`) | ❌ (`307`) | ❌ (`307`) |
+| Kelola Akun (`/api/admin/users`) | ✅ | ❌ (`403`) | ❌ (`403`) | ❌ (`401`) |
+| Paksa Refresh Semua Sesi (`/api/admin/sessions/revoke-all`) | ✅ | ❌ (`403`) | ❌ (`403`) | ❌ (`401`) |
+| PBF & Pembelian (`/inventory/pbf`, `/pembelian/*`, `/api/inventory/pbf`) | ✅ | ❌ (`307`/`403`) | ❌ (`307`/`403`) | ❌ (`307`/`401`) |
+| Laporan, Laba Rugi, Neraca Keuangan, Akuntansi (`/laporan`, `/akuntansi/*`, `/api/expenses`, `/api/balance-sheet`) | ✅ | ❌ (`307`/`403`) | ❌ (`307`/`403`) | ❌ (`307`/`401`) |
+| Stok Alert operasional (`/laporan/stok-alert`) | ✅ | ✅ | ✅ | ❌ (`307`) |
+| Master Data — Lihat & Edit (nama, lokasi rak, harga jual, HPP, stok, batch) | ✅ | ✅ (cabang) | ✅ (cabang) | ❌ (`401`) |
+| POS Kasir, Edit Callback Invoice, Hapus Riwayat Transaksi | ✅ | ✅ (cabang) | ✅ (cabang) | ❌ (`401`) |
+| Nilai HPP / COGS di `/api/pos/sales` | ✅ | ❌ (dimasking) | ❌ (dimasking) | ❌ (`401`) |
+| Pengaturan Webstore (`/api/store/settings` POST) & Foto Produk (`/api/store/product-photos`) | ✅ | ✅ (cabang) | ❌ (`403`) | ❌ (`401`) |
+| Katalog Webstore (`/store`, `/api/store/products`, `/api/store/product-image/[id]`) | ✅ | ✅ | ✅ | ✅ (ritel only) |
+| AI Pharmacist Staf (`/api/b/[slug]/ai-pharmacist`) & Menu Header | ✅ | ✅ (apotek) | ✅ (apotek) | ❌ (`401`) |
+| AI Pharmacist Publik (`/[slug]/tanya-asisten-ai`, `/api/public/[slug]/ai-pharmacist`) | ✅ | ✅ | ✅ | ✅ (`PHARMACY`-only, stok > 0) |
 
 ### 15.3 Implementasi RBAC di Middleware
 
@@ -1828,23 +1866,21 @@ export const config = {
 };
 ```
 
-### 15.4 Security Measures & Status Hardening (Aktual — Desember 2026)
+### 15.4 Security Measures & Status Hardening (Aktual — 30 Desember 2026)
 
 | Measure | Implementasi Aktual |
 |---|---|
-| **HTTPS & Security Headers** | Enforced di Vercel + `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()` |
-| **Fail-Closed JWT Secret** | `NEXTAUTH_SECRET` wajib (min. 16 karakter) diset sebagai `sensitive` di Vercel; seluruh hardcoded fallback secret telah dihapus di `lib/auth.ts`, `middleware.ts`, dan AI Pharmacist route |
-| **Verifikasi Sesi di API** | Seluruh route API privat memverifikasi cookie `HttpOnly` `session_token` via `getSessionFromRequest(request)`. Cookie `user_profile` hanya untuk tampilan klien dan **tidak pernah** dipercaya untuk otorisasi |
-| **Zero Plaintext Passwords** | Password hanya disimpan sebagai hash bcrypt (cost 12) di Neon Postgres. `data/users.json` dihapus dari Git & disk, serta tidak ada password/hash yang dikembalikan oleh `/api/admin/users` maupun dibundel di client JS |
-| **Matriks Otorisasi API** | - `/api/admin/users` (`GET`/`POST`): **OWNER only** (`401` unauth, `403` non-owner)<br>- `/api/audit-logs` (`GET`): **OWNER / MANAGER** scoped ke bisnis; (`POST`): auth wajib, aktor diambil dari JWT<br>- `/api/products` (`GET`/`POST`/`PUT`): auth + isolasi bisnis; HPP (`buyPrice`) disembunyikan jika tanpa izin `can_view_hpp`<br>- `/api/pos/checkout` & `/api/pos/sales`: auth + isolasi bisnis, transaksi atomik Prisma + FIFO + jurnal<br>- `/api/online-orders`: list/`PROCESS_TO_POS`/ubah status wajib auth staf; tracking publik wajib cocok `orderNumber` + nomor HP; `CREATE_ORDER` publik tervalidasi Zod<br>- `/api/store/settings`: `GET` publik, `POST` **OWNER / MANAGER Apotik**<br>- `/api/store/auth`: registrasi & login wajib bcrypt (`Customer.passwordHash`)<br>- `/api/webhooks/online-order`: verifikasi `x-webhook-secret` fail-closed (`timingSafeEqual`)<br>- `/api/b/[businessSlug]/ai-pharmacist`: auth + isolasi bisnis apotek |
-| **Input Validation** | Zod (`3.25.76`) schema validation dengan batas panjang/jumlah di seluruh API route |
-| **SQL Injection** | Prisma parameterized queries — tidak ada raw SQL unsafe |
-| **XSS Protection** | Escaping HTML (`escapeHtml()`) pada seluruh field dinamis struk thermal di `lib/thermal-printer.ts` |
-| **Patch Middleware Bypass** | Next.js dinaikkan ke `14.2.35` (menutup `CVE-2025-29927` — header `x-middleware-subrequest` tertahan `307 /login`) |
-| **Audit Log** | Seluruh login (sukses/gagal) dan aktivitas sensitif tercatat permanen di tabel `LoginHistory` & `ActivityLog` Neon Postgres |
-| **Session Timeout** | JWT `session_token` kedaluwarsa dalam 7 hari (cookie `HttpOnly`, `Secure`, `SameSite=Lax`) |
-| **Environment Secrets** | `NEXTAUTH_SECRET` & `ONLINE_ORDER_WEBHOOK_SECRET` bertipe `sensitive` di Vercel; `GEMINI_API_KEY` disarankan dipindah ke tipe `sensitive` di dashboard Vercel |
-| **Dokumen Kredensial Lokal** | `DAFTAR_AKUN.md` masuk `.gitignore` agar tidak pernah ter-push ke GitHub |
+| **HTTPS & Security Headers** | Enforced di Vercel + `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()` |
+| **Fail-Closed JWT Secret** | `NEXTAUTH_SECRET` wajib (min. 16 karakter) diset sebagai `sensitive` di Vercel; tanpa hardcoded fallback di `lib/auth.ts`, `middleware.ts`, maupun route AI Pharmacist |
+| **Verifikasi Sesi & Global Epoch** | Cookie `HttpOnly` `session_token` (`HS256`, 7 hari) diverifikasi via `getSessionFromRequest(request)`. Setiap token membawa `sessionEpoch`; jika `< global_session_epoch` di `AppSetting`, sesi otomatis ditolak (`401`). Layout Node (`/hub`, `/b/[slug]`) mengarahkan sesi dicabut ke `GET /api/auth/logout` untuk membersihkan cookie, dan `middleware.ts` membandingkan epoch via `/api/version` di `/login` guna mencegah `ERR_TOO_MANY_REDIRECTS` |
+| **Auto-Refresh & Deploy Sync** | `IdleAutoRefresh` me-reload sesi idle 30 menit (sinkron antar tab via `gbc_last_activity_ts`). `VersionWatcher` memantau `/api/version` tiap 60 detik, menunggu transaksi POS selesai (`cart.length > 0 \|\| isProcessing \|\| isReceiptOpen \|\| editingSale`), serta menangani `ChunkLoadError` 1x (cooldown 30 detik) |
+| **Zero Plaintext Passwords** | Hash bcrypt cost 12 di Neon Postgres (`User` & `Customer.passwordHash`). `DAFTAR_AKUN.md` masuk `.gitignore` dan tidak pernah di-commit |
+| **Isolasi Data Publik & Anti-Leak** | `/api/store/products`, `/api/store/product-image/[productId]`, dan `/api/public/[businessSlug]/ai-pharmacist` tidak pernah mengembalikan `buyPrice`, HPP, margin, supplier, atau `dataUrl` inline. Endpoint AI publik hanya melayani `BusinessType.PHARMACY`, hanya stok `> 0`, stripping `productId`, dan rate-limit `15 req/min/IP` |
+| **Upload Media Tervalidasi** | Kompresi browser `< 1 MB` (`lib/image-compress.ts`) untuk foto invoice PBF & foto produk Webstore. Server (`POST /api/store/product-photos`) memvalidasi ulang MIME (`jpeg/jpg/png/webp`), base64 regex, dan batas biner `< 1 MB` |
+| **Batch CRUD & Audit Trail Aman** | `PUT /api/products` mencocokkan batch berdasarkan `id`, menangani pertukaran nomor batch tanpa bentrok unique constraint, menolak duplikat (`400`), menghapus permanen batch tanpa referensi, dan melakukan **soft-zero** pada batch yang sudah dirujuk faktur/transaksi agar histori audit tetap utuh (`StockCard` + `ActivityLog`) |
+| **Input Validation & SQL Injection** | Zod (`3.25.76`) di seluruh API route + query Prisma berparameter (tidak ada raw SQL string interpolation) |
+| **XSS & Middleware Bypass** | `escapeHtml()` di `lib/thermal-printer.ts`; Next.js `14.2.35` (menutup `CVE-2025-29927`) |
+| **Single Source of Truth** | Cache ghost `localStorage["gigins_recent_pos_sales"]` dihapus; seluruh tampilan riwayat bersumber langsung dari Neon Postgres |
 
 ---
 
@@ -1920,51 +1956,51 @@ await redis.setex(cacheKey, 3600, JSON.stringify(data)); // TTL 1 jam
 return Response.json(data);
 ```
 
-### 16.4 Query Optimization
+### 16.4 Query Optimization (Aktual)
 
-- **Select hanya kolom yang dibutuhkan**: Gunakan Prisma `select` bukan `include` untuk daftar/tabel
-- **Lazy loading**: Gunakan React Suspense + streaming untuk komponen berat (laporan PDF)
-- **Virtualized lists**: `@tanstack/react-virtual` untuk daftar obat > 1000 item
-- **Image optimization**: Gambar produk via Next.js `<Image>` dengan lazy loading otomatis
-- **Background reports**: Laporan besar digenerate via BullMQ worker, hasilnya di-download — tidak memblok request utama
+- **Regional Colocation**: Vercel Functions dipin ke `sin1` (`vercel.json`) berdekatan dengan Neon Postgres `ap-southeast-1` (Singapore)
+- **Single-Query Catalog Aggregation**: `GET /api/products` menggabungkan `ProductUnit`, `ProductBatch`, `ProductBarcode`, kategori, dan supplier via `LATERAL` + `json_agg` dalam satu round-trip SQL
+- **Split Media Table & Binary Streaming**: Foto produk Webstore disimpan di tabel terpisah `ProductImage` dan disajikan sebagai binary `image/jpeg` di `/api/store/product-image/[productId]` (`Cache-Control: public, max-age=86400`, `?v=<updatedAtMs>`) agar respons JSON `/api/store/products` tetap berukuran KB (tidak melampaui batas payload Vercel 4.5 MB)
+- **Lazy Loading & Pagination Klien**: Grid `/store` memakai `<img loading="lazy">` + batch tampilan 36 item; Master Data menampilkan 100 baris bertahap setelah filter & sort global di memori; Foto Produk menampilkan 40 kartu bertahap
+- **Select hanya kolom yang dibutuhkan**: Gunakan Prisma `select` bukan `include` penuh untuk endpoint list/ringkasan
 
 ---
 
 ## 17. Deployment Architecture
 
-### 17.1 Recommended Stack Deployment
+### 17.1 Actual Production Deployment Stack
 
 ```mermaid
 flowchart TD
     subgraph Internet
-        USER["Pengguna\n(Browser / Mobile)"]
-        CDN["Vercel Edge Network\n(CDN + SSL)"]
+        USER["Pengguna Staf\n(Desktop / Mobile Browser)"]
+        CUST["Pelanggan Publik\n(/store & /tanya-asisten-ai)"]
+        CDN["Vercel Edge Network\n(CDN + SSL + middleware.ts)"]
     end
 
-    subgraph Vercel["Vercel Platform"]
-        NEXT["Next.js App\n(Serverless Functions + Edge)"]
-        STATIC["Static Assets\n(Tailwind CSS, JS bundles)"]
+    subgraph Vercel["Vercel Platform — Region sin1 (Singapore)"]
+        NEXT["Next.js 14.2.35 App Router\n(RSC + Route Handlers)"]
+        IMG["/api/store/product-image/[id]\n(Binary Stream + HTTP Cache)"]
+        VER["/api/version\n(Build ID + Session Epoch)"]
     end
 
-    subgraph DataServices["Data Services"]
-        SUPABASE["Supabase\n(PostgreSQL 16 + pgvector)"]
-        REDIS_CLOUD["Upstash Redis\n(Serverless Redis)"]
+    subgraph Data["Managed Data — ap-southeast-1 (Singapore)"]
+        NEON["Neon Postgres (neondb)\ngigins-business-centre-db\n(Pooled + directUrl)"]
     end
 
-    subgraph Workers["Background Workers — Railway / VPS"]
-        WORKER_WA["WA Worker\n(BullMQ)"]
-        WORKER_LAPORAN["Report Worker\n(BullMQ)"]
-        WORKER_SYNC["Online Sync Worker\n(BullMQ)"]
+    subgraph AI["External AI"]
+        GEMINI["Google Gemini API\n(gemini-3.5-flash-lite / 3.8-flash)"]
     end
 
     USER --> CDN
+    CUST --> CDN
     CDN --> NEXT
-    CDN --> STATIC
-    NEXT --> SUPABASE
-    NEXT --> REDIS_CLOUD
-    NEXT --> Workers
-    Workers --> SUPABASE
-    Workers --> REDIS_CLOUD
+    CDN --> IMG
+    CDN --> VER
+    NEXT --> NEON
+    IMG --> NEON
+    VER --> NEON
+    NEXT --> GEMINI
 ```
 
 ### 17.2 Environment Variables (Aktual — Vercel `gigins-business-centre`)
@@ -2045,7 +2081,8 @@ jobs:
 | Data | Frekuensi | Metode |
 |---|---|---|
 | **Neon Postgres (`neondb`)** | Berkelanjutan (otomatis) | Neon History / Branching / Point-in-Time Restore (data tidak hilang saat redeploy web) |
-| **Pengaturan Webstore & QRIS** | Otomatis di DB | Disimpan di tabel `AppSetting` (`key: "webstore_settings"`) pada Neon Postgres |
+| **Pengaturan Webstore, QRIS, Saldo Awal Neraca & Session Epoch** | Otomatis di DB | Disimpan di tabel `AppSetting` (`webstore_settings`, `balance_sheet_opening:<slug>`, `global_session_epoch`, `force_reload_nonce`) |
+| **Foto Produk Webstore & Beban Operasional** | Otomatis di DB | Tabel `ProductImage` (terkompresi `<1MB`) & `OperatingExpense` di Neon Postgres |
 | **Skema & Seed** | Versioned di Git | `prisma/schema.prisma` & `prisma/seed.ts` (idempotent, tanpa password hardcoded) |
 
 ---

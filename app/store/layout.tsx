@@ -44,16 +44,16 @@ function StoreNavbar() {
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="font-medium">
-              Apotik Tamansari Resmi Berizin &bull; SIPA: 19850412/SIPA-32.73/2022/2001
+              APOTEK TAMANSARI Resmi Berizin &bull; Izin: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026
             </span>
           </div>
           <div className="flex items-center gap-4 text-emerald-200">
             <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" /> Buka Setiap Hari: 07.00 - 22.00 WIB
+              <Clock className="h-3 w-3" /> Praktik APJ: Senin–Jumat, 16.00–21.00 WIB
             </span>
             <span className="hidden md:inline-block opacity-40">|</span>
             <a
-              href="https://wa.me/628122334455?text=Halo%20Apoteker%20Tamansari,%20saya%20ingin%20konsultasi%20obat"
+              href="https://wa.me/6283121415683?text=Halo%20Apoteker%20Tamansari,%20saya%20ingin%20konsultasi%20obat"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:underline flex items-center gap-1 text-emerald-300 font-semibold"
@@ -240,26 +240,29 @@ function StoreFooter() {
             <p className="text-slate-400 text-[11px] leading-relaxed">
               Pelayanan kefarmasian terpercaya, obat resmi 100% dari PBF berizin, konsultasi apoteker gratis, dan pengantaran cepat ke seluruh wilayah.
             </p>
-            <div className="pt-2 text-[11px] text-emerald-400 font-mono">
-              SIPA: 19850412/SIPA-32.73/2022/2001
+            <div className="pt-2 text-[11px] text-emerald-400 font-mono space-y-0.5">
+              <p>APJ: apt. SATRIO, S.Farm</p>
+              <p>Izin Apotek: 17062501117540004</p>
+              <p>SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+              <p>STRA: TO000001131968847</p>
             </div>
           </div>
 
           {/* Col 2 */}
           <div className="space-y-3">
-            <h4 className="font-bold text-white text-sm">Alamat & Jam Operasional</h4>
+            <h4 className="font-bold text-white text-sm">Alamat & Jam Praktik APJ</h4>
             <div className="space-y-2 text-slate-400 text-[11px]">
               <p className="flex items-start gap-2">
                 <MapPin className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261</span>
+                <span>Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.</span>
               </p>
               <p className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>Senin - Minggu: 07.00 - 22.00 WIB</span>
+                <span>Praktik APJ: Senin s/d Jumat, 16.00–21.00 WIB</span>
               </p>
               <p className="flex items-center gap-2">
                 <Phone className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>WhatsApp: 0812-2334-455 (Pesan & Antar)</span>
+                <span>WhatsApp: 083121415683 (Pesan &amp; Antar)</span>
               </p>
             </div>
           </div>
@@ -294,12 +297,12 @@ function StoreFooter() {
                 &rarr; Lacak Status Pesanan Saya
               </Link>
               <a
-                href="https://wa.me/628122334455?text=Halo%20Apotek%20Tamansari,%20saya%20butuh%20bantuan%20pesanan"
+                href="https://wa.me/6283121415683?text=Halo%20Apotek%20Tamansari,%20saya%20butuh%20bantuan%20pesanan"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="block hover:underline text-slate-300"
               >
-                &bull; Layanan Konsultasi WhatsApp: 0812-2334-455
+                &bull; Layanan Konsultasi WhatsApp: 083121415683
               </a>
               <p className="text-slate-500 text-[10px]">
                 Seluruh produk dijamin 100% Asli dengan pengawasan Apoteker Penanggung Jawab.

@@ -45,8 +45,8 @@ async function main() {
       name: "Apotik Tamansari",
       type: BusinessType.PHARMACY,
       isActive: true,
-      address: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-      phone: "022-2501234",
+      address: "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+      phone: "083121415683",
       description: "Unit Bisnis Farmasi, Resep Dokter, Obat-Obatan & Layanan Apotek Terpadu",
     },
     create: {
@@ -55,8 +55,8 @@ async function main() {
       slug: "apotik-tamansari",
       type: BusinessType.PHARMACY,
       isActive: true,
-      address: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-      phone: "022-2501234",
+      address: "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+      phone: "083121415683",
       description: "Unit Bisnis Farmasi, Resep Dokter, Obat-Obatan & Layanan Apotek Terpadu",
       enabledModules: [
         "pos",
@@ -174,7 +174,7 @@ async function main() {
     },
     {
       email: "nurul.aulia@apotiktamansari.com",
-      name: "apt. Nurul Aulia, S.Farm",
+      name: "apt. SATRIO, S.Farm",
       role: UserRole.MANAJER,
       isActive: true,
       hash: staffHash,

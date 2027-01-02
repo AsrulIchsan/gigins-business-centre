@@ -47,11 +47,11 @@ export const DEFAULT_QRIS_SVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.
 export const DEFAULT_WEBSTORE_SETTINGS: WebstoreSettings = {
   storeName: "Apotik Tamansari Webstore",
   storeDescription: "Pelayanan Resep & Toko Obat Resmi Apotik Tamansari",
-  whatsappNumber: "08122334455",
-  whatsappGreeting: "Halo Apotik Tamansari, saya ingin konsultasi obat dan konfirmasi pesanan webstore.",
-  operatingHours: "07.00 - 22.00 WIB",
-  pharmacyAddress: "Jl. Lelea - Tugu, RT.12/RW.03, Lelea, Kec. Lelea, Kabupaten Indramayu, Jawa Barat 45261",
-  sipaNumber: "19850412/SIPA-32.73/2022/2001",
+  whatsappNumber: "083121415683",
+  whatsappGreeting: "Halo Apotek Tamansari, saya ingin konsultasi obat dan konfirmasi pesanan webstore.",
+  operatingHours: "Praktik APJ: Senin s/d Jumat, 16.00–21.00 WIB",
+  pharmacyAddress: "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
+  sipaNumber: "503/0262/SIPA/BIDANG PERIZINAN/2026",
   isStoreOpen: true,
   shipping: {
     instantRate: 10000,
@@ -71,13 +71,13 @@ export const DEFAULT_WEBSTORE_SETTINGS: WebstoreSettings = {
     bankTransferEnabled: true,
     bankName: "BCA (Bank Central Asia)",
     bankAccountNumber: "777-089-1234",
-    bankAccountName: "Apotik Tamansari Sejahtera",
+    bankAccountName: "APOTEK TAMANSARI",
     codEnabled: true,
     codMaxAmount: 500000,
   },
   banner: {
     enabled: true,
-    text: "Promo Spesial: Gratis Ongkir untuk Pesanan di atas Rp 100.000 ke Seluruh Bandung!",
+    text: "Promo Spesial: Gratis Ongkir untuk Pesanan di atas Rp 100.000 di Area Lelea & Sekitarnya!",
   },
 };
 
