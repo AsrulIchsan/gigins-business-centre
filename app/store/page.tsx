@@ -52,6 +52,9 @@ export default function StoreHomePage() {
     useState<StoreProduct | null>(null);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
+  const [storeWa, setStoreWa] = useState("6283121415683");
+  const [storeHours, setStoreHours] = useState("Praktik APJ: Senin–Jumat, 16.00–21.00 WIB");
+
   useEffect(() => {
     let active = true;
     setLoadingProducts(true);
@@ -67,6 +70,19 @@ export default function StoreHomePage() {
       .finally(() => {
         if (active) setLoadingProducts(false);
       });
+    fetch("/api/store/settings", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.success || !d.settings) return;
+        const rawWa = String(d.settings.whatsappNumber || "").replace(/[^0-9]/g, "");
+        if (rawWa) {
+          setStoreWa(rawWa.startsWith("0") ? `62${rawWa.slice(1)}` : rawWa.startsWith("62") ? rawWa : `62${rawWa}`);
+        }
+        if (d.settings.operatingHours) {
+          setStoreHours(String(d.settings.operatingHours));
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -128,7 +144,7 @@ export default function StoreHomePage() {
             {/* Quick Actions */}
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
               <a
-                href="https://wa.me/628122334455?text=Halo%20Apotik%20Tamansari,%20saya%20ingin%20konsultasi%20obat%20dan%20kirim%20foto%20resep"
+                href={`https://wa.me/${storeWa}?text=Halo%20Apotik%20Tamansari,%20saya%20ingin%20konsultasi%20obat%20dan%20kirim%20foto%20resep`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -182,7 +198,7 @@ export default function StoreHomePage() {
                 <div className="w-7 h-7 rounded-lg bg-emerald-500/30 flex items-center justify-center text-white">
                   <Clock className="h-4 w-4 text-emerald-300" />
                 </div>
-                <span>Buka Setiap Hari 07.00 - 22.00 WIB</span>
+                <span>{storeHours}</span>
               </div>
             </div>
           </div>
@@ -267,7 +283,7 @@ export default function StoreHomePage() {
               Coba kata kunci lain atau hubungi apoteker kami langsung via WhatsApp untuk ketersediaan obat langka.
             </p>
             <a
-              href="https://wa.me/628122334455?text=Halo%20Apotek%20Tamansari,%20saya%20mencari%20obat:%20"
+              href={`https://wa.me/${storeWa}?text=Halo%20Apotek%20Tamansari,%20saya%20mencari%20obat:%20`}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-4 inline-block"

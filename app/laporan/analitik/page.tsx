@@ -92,7 +92,7 @@ export default function AnalitikCerdasPage() {
               </CardDescription>
             </div>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-              Total Est. Modal Belanja: Rp 1.180.000
+              Total Est. Modal Belanja: {formatRupiah(forecastData.reduce((s, f) => s + f.estimatedBudget, 0))}
             </span>
           </div>
         </CardHeader>

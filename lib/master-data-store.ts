@@ -38,6 +38,7 @@ interface MasterDataState {
   products: MockProduct[];
 
   // Actions
+  setCustomers: (customers: MockCustomer[]) => void;
   addCustomer: (data: {
     name: string;
     phone?: string;
@@ -95,6 +96,8 @@ export const useMasterDataStore = create<MasterDataState>()(
       suppliers: MOCK_SUPPLIERS,
       categories: DEFAULT_CATEGORIES,
       products: INITIAL_PRODUCTS,
+
+      setCustomers: (customers) => set({ customers }),
 
       addCustomer: (data) => {
         const tier = data.tier || "REGULAR";

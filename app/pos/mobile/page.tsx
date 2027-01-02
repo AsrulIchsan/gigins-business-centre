@@ -152,12 +152,13 @@ export default function MobilePosPage() {
 
   const handleMobileCheckout = async (paymentMethod: string) => {
     try {
-      await fetch("/api/pos/checkout", {
+      const res = await fetch("/api/pos/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           saleNumber: `SL-MOB-${Date.now().toString().slice(-6)}`,
           businessId: activeBusiness?.id || "biz-apotik-tamansari",
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
           items: cart.map((it) => ({
             productId: it.product.id,
             name: it.product.name,
@@ -176,8 +177,21 @@ export default function MobilePosPage() {
           businessName: activeBusiness?.name || "Apotik Tamansari",
         }),
       });
-    } catch {}
-    setIsSuccessModal(true);
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        alert(json?.message || "Gagal menyimpan transaksi ke server.");
+        return;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("last_pos_sale_sync", Date.now().toString());
+          window.dispatchEvent(new Event("pos_updated"));
+        } catch {}
+      }
+      setIsSuccessModal(true);
+    } catch {
+      alert("Gagal terhubung ke server. Periksa koneksi jaringan Anda.");
+    }
   };
 
   return (

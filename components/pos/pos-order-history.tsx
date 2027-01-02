@@ -557,12 +557,15 @@ export default function PosOrderHistory({
 
   // Convert UnifiedOrder to ThermalReceiptData for thermal printing
   const buildReceiptData = (order: UnifiedOrder): ThermalReceiptData => {
+    const isApotek = isApotekBrand(businessName);
     return {
       businessName,
-      businessLogoUrl: isApotekBrand(businessName) ? APOTEK_TAMANSARI_LOGO : undefined,
+      businessLogoUrl: isApotek ? APOTEK_TAMANSARI_LOGO : undefined,
       businessAddress,
       businessPhone,
-      licenseNumber: "SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026",
+      licenseNumber: isApotek
+        ? "SIA: 17062501117540004 • SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026"
+        : undefined,
       saleNumber: order.orderNumber,
       date: new Date(order.createdAt),
       cashier: order.cashierName || currentCashier,
@@ -586,10 +589,11 @@ export default function PosOrderHistory({
       cashGiven: order.cashGiven !== undefined ? order.cashGiven : order.totalAmount,
       roundingAmount: order.roundingAmount || 0,
       change: order.change || 0,
-      footerNote:
-        order.sourceType === "ONLINE"
-          ? `Pesanan Online Apotik Tamansari - Semoga Lekas Sembuh`
-          : `Semoga Lekas Sembuh - Terima Kasih atas Kunjungan Anda`,
+      footerNote: isApotek
+        ? order.sourceType === "ONLINE"
+          ? `Pesanan Online ${businessName} - Semoga Lekas Sembuh`
+          : `Semoga Lekas Sembuh - Terima Kasih atas Kunjungan Anda`
+        : `Terima Kasih atas Kunjungan Anda - ${businessName}`,
     };
   };
 
@@ -629,6 +633,12 @@ export default function PosOrderHistory({
       if (selectedSaleForReprint?.id === order.id) {
         setIsReprintModalOpen(false);
         setSelectedSaleForReprint(null);
+      }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("last_pos_sale_sync", Date.now().toString());
+          window.dispatchEvent(new Event("pos_updated"));
+        } catch {}
       }
       alert(data.message || "Riwayat berhasil dihapus.");
     } catch {
@@ -1477,9 +1487,15 @@ export default function PosOrderHistory({
                   />
                 )}
                 <p className="font-bold text-sm tracking-wide">{businessName}</p>
-                <p className="text-[11px] text-slate-500">{businessAddress}</p>
-                <p className="text-[11px] text-slate-500">Telp: {businessPhone}</p>
-                <p className="text-[10px] text-slate-400">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+                {businessAddress && businessAddress !== "-" && (
+                  <p className="text-[11px] text-slate-500">{businessAddress}</p>
+                )}
+                {businessPhone && businessPhone !== "-" && (
+                  <p className="text-[11px] text-slate-500">Telp: {businessPhone}</p>
+                )}
+                {isApotekBrand(businessName) && (
+                  <p className="text-[10px] text-slate-400">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+                )}
               </div>
 
               {/* Info Transaksi */}

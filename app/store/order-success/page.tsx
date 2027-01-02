@@ -423,7 +423,7 @@ function OrderSuccessContent() {
           {/* Action Buttons (Clean & No Leaks) */}
           <div className="space-y-2.5 pt-2">
             <a
-              href={`https://wa.me/628122334455?text=${waMessage}`}
+              href={`https://wa.me/6283121415683?text=${waMessage}`}
               target="_blank"
               rel="noopener noreferrer"
               className="block"

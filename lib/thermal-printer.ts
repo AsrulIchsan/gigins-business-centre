@@ -172,14 +172,18 @@ export function generateThermalReceiptHtml(
     }
     <div class="receipt-title uppercase">${escapeHtml(data.businessName || "APOTIK TAMANSARI")}</div>
     ${
-      data.businessAddress
+      data.businessAddress && data.businessAddress !== "-"
         ? `<div class="receipt-subtitle">${escapeHtml(data.businessAddress)}</div>`
-        : `<div class="receipt-subtitle">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat</div>`
+        : isApotekName
+        ? `<div class="receipt-subtitle">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat</div>`
+        : ""
     }
     ${
-      data.businessPhone
-        ? `<div class="receipt-subtitle">Telp: ${escapeHtml(data.businessPhone)}</div>`
-        : `<div class="receipt-subtitle">Telp/WA: 083121415683</div>`
+      data.businessPhone && data.businessPhone !== "-"
+        ? `<div class="receipt-subtitle">Telp/WA: ${escapeHtml(data.businessPhone)}</div>`
+        : isApotekName
+        ? `<div class="receipt-subtitle">Telp/WA: 083121415683</div>`
+        : ""
     }
     ${
       data.licenseNumber

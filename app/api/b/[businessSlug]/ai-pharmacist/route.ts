@@ -193,7 +193,7 @@ function buildSystemInstruction(stockList: PharmacyStockItem[]): string {
     2
   );
 
-  return `Kamu adalah Asisten Apoteker Pintar di Apotik Tamansari, Bandung.
+  return `Kamu adalah Asisten Apoteker Pintar di Apotik Tamansari, Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Jawa Barat.
 Tugasmu adalah membantu kasir/petugas apotek mencari rekomendasi obat dan aturan pakainya secara kasual, komunikatif, dan akurat berdasarkan keluhan atau pertanyaan pasien.
 
 PANDUAN GAYA BAHASA & KOMUNIKASI (KASUAL CHAT):

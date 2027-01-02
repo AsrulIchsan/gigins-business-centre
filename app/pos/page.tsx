@@ -97,6 +97,7 @@ export default function PosPage() {
   const currentUserId = user?.id || "usr-kasir";
   const {
     customers,
+    setCustomers,
     doctors,
     addCustomer,
     addDoctor,
@@ -582,17 +583,45 @@ export default function PosPage() {
     setIsAddCustModalOpen(true);
   };
 
-  const handleSaveNewCustomer = (e: React.FormEvent) => {
+  const handleSaveNewCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCustName.trim()) return;
-    const created = addCustomer({
-      name: newCustName.trim(),
-      phone: newCustPhone.trim(),
-      tier: newCustTier,
-    });
-    setSelectedCustomer(created);
-    setIsAddCustModalOpen(false);
+    try {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
+          name: newCustName.trim(),
+          phone: newCustPhone.trim(),
+          tier: newCustTier,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.customer) {
+        setCustomers([data.customer, ...customers]);
+        setSelectedCustomer(data.customer);
+        setIsAddCustModalOpen(false);
+        return;
+      }
+      alert(data?.message || "Gagal menyimpan pelanggan baru ke database.");
+    } catch {
+      alert("Gagal terhubung ke server.");
+    }
   };
+
+  useEffect(() => {
+    const slug = activeBusiness?.slug || "apotik-tamansari";
+    fetch(`/api/customers?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.customers)) {
+          setCustomers(d.customers);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBusiness?.slug]);
 
   const handleOpenAddDoctor = (searchVal?: string) => {
     setNewDocName(searchVal || "");
@@ -647,9 +676,23 @@ export default function PosPage() {
       {
         businessName: completedSale.businessName || activeBusiness?.name || "APOTIK TAMANSARI",
         businessLogoUrl: isApotekBrand(completedSale.businessName || activeBusiness) ? APOTEK_TAMANSARI_LOGO : undefined,
-        businessAddress: activeBusiness?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
-        businessPhone: activeBusiness?.phone || "083121415683",
-        licenseNumber: activeBusiness?.licenseNumber || "SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026",
+        businessAddress:
+          activeBusiness?.address ||
+          (activeBusiness?.type === "PHARMACY"
+            ? "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia."
+            : undefined),
+        businessPhone:
+          activeBusiness?.phone && activeBusiness.phone !== "-"
+            ? activeBusiness.phone
+            : activeBusiness?.type === "PHARMACY"
+            ? "083121415683"
+            : undefined,
+        licenseNumber:
+          activeBusiness?.licenseNumber && activeBusiness.licenseNumber !== "-"
+            ? activeBusiness.licenseNumber
+            : activeBusiness?.type === "PHARMACY"
+            ? "SIA: 17062501117540004 | SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026"
+            : undefined,
         saleNumber: completedSale.saleNumber,
         date: completedSale.date,
         cashier: completedSale.cashier,
@@ -1048,6 +1091,7 @@ export default function PosPage() {
         try {
           localStorage.removeItem("gigins_recent_pos_sales");
           localStorage.setItem("last_pos_sale_sync", Date.now().toString());
+          window.dispatchEvent(new Event("pos_updated"));
         } catch {}
 
         try {
@@ -1880,9 +1924,16 @@ export default function PosPage() {
                     className="w-14 h-14 mx-auto mb-1.5 rounded-full bg-white object-contain"
                   />
                 )}
-                <p className="font-bold text-sm uppercase">{completedSale.businessName || "APOTIK TAMANSARI"}</p>
-                <p className="text-[10px] text-slate-500">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat &bull; 083121415683</p>
-                <p className="text-[10px] text-slate-500">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+                <p className="font-bold text-sm uppercase">{completedSale.businessName || activeBusiness?.name || "APOTIK TAMANSARI"}</p>
+                {activeBusiness?.address && activeBusiness.address !== "-" && (
+                  <p className="text-[10px] text-slate-500">
+                    {activeBusiness.address}
+                    {activeBusiness?.phone && activeBusiness.phone !== "-" ? ` • ${activeBusiness.phone}` : ""}
+                  </p>
+                )}
+                {activeBusiness?.licenseNumber && activeBusiness.licenseNumber !== "-" && (
+                  <p className="text-[10px] text-slate-500">{activeBusiness.licenseNumber}</p>
+                )}
               </div>
 
               <div className="flex justify-between text-[11px] text-slate-600">

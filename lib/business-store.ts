@@ -151,11 +151,23 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
   },
 ];
 
+export interface LiveBusinessSummary {
+  id: string;
+  slug: string;
+  name?: string;
+  todayRevenue: number;
+  todayTransactions: number;
+  totalStockValue: number;
+  lowStockCount: number;
+}
+
 interface BusinessStoreState {
   platformName: string;
   activeBusiness: BusinessUnit;
   availableBusinesses: BusinessUnit[];
+  statsLoaded: boolean;
   switchBusiness: (slugOrId: string) => void;
+  syncLiveSummaries: (summaries: LiveBusinessSummary[]) => void;
   isModuleEnabled: (moduleKey: string) => boolean;
 }
 
@@ -165,14 +177,44 @@ export const useBusinessStore = create<BusinessStoreState>()(
       platformName: "Gigin's Business Centre",
       activeBusiness: BUSINESS_UNITS[0],
       availableBusinesses: BUSINESS_UNITS,
+      statsLoaded: false,
 
       switchBusiness: (slugOrId: string) => {
-        const found = BUSINESS_UNITS.find(
+        const list = get().availableBusinesses;
+        const found = list.find(
           (b) => b.slug === slugOrId || b.id === slugOrId
         );
         if (found) {
           set({ activeBusiness: found });
         }
+      },
+
+      syncLiveSummaries: (summaries: LiveBusinessSummary[]) => {
+        if (!Array.isArray(summaries) || summaries.length === 0) return;
+        const bySlug = new Map(summaries.map((s) => [s.slug, s]));
+        const nextBusinesses = get().availableBusinesses.map((b) => {
+          const live = bySlug.get(b.slug);
+          if (!live) return b;
+          return {
+            ...b,
+            name: live.name || b.name,
+            stats: {
+              todaySales: Number(live.todayRevenue || 0),
+              txCount: Number(live.todayTransactions || 0),
+              totalStockValue: Number(live.totalStockValue || 0),
+              stockAlerts: Number(live.lowStockCount || 0),
+              lowStockCount: Number(live.lowStockCount || 0),
+            },
+          };
+        });
+        const currentSlug = get().activeBusiness.slug;
+        const nextActive =
+          nextBusinesses.find((b) => b.slug === currentSlug) || nextBusinesses[0];
+        set({
+          availableBusinesses: nextBusinesses,
+          activeBusiness: nextActive,
+          statsLoaded: true,
+        });
       },
 
       isModuleEnabled: (moduleKey: string) => {
@@ -183,6 +225,21 @@ export const useBusinessStore = create<BusinessStoreState>()(
     {
       name: "gigins_business_centre_session",
       version: 3,
+      partialize: (state) => ({
+        platformName: state.platformName,
+        activeBusiness: { slug: state.activeBusiness.slug },
+      }),
+      merge: (persistedState: any, currentState) => {
+        const slug = persistedState?.activeBusiness?.slug;
+        const fresh = BUSINESS_UNITS.find((b) => b.slug === slug) || BUSINESS_UNITS[0];
+        return {
+          ...currentState,
+          platformName: "Gigin's Business Centre",
+          activeBusiness: fresh,
+          availableBusinesses: BUSINESS_UNITS,
+          statsLoaded: false,
+        };
+      },
       migrate: (persistedState: any) => {
         const slug = persistedState?.activeBusiness?.slug;
         const fresh = BUSINESS_UNITS.find((b) => b.slug === slug) || BUSINESS_UNITS[0];
@@ -190,6 +247,7 @@ export const useBusinessStore = create<BusinessStoreState>()(
           platformName: "Gigin's Business Centre",
           activeBusiness: fresh,
           availableBusinesses: BUSINESS_UNITS,
+          statsLoaded: false,
         };
       },
     }

@@ -33,8 +33,15 @@ import { useAiPharmacistStore } from "@/lib/ai-pharmacist-store";
 export function Header() {
   const router = useRouter();
   const pathname = usePathname();
-  const { activeBusiness, availableBusinesses, switchBusiness, platformName } = useBusinessStore();
-  const { user, logout } = useAuth();
+  const {
+    activeBusiness,
+    availableBusinesses,
+    statsLoaded,
+    switchBusiness,
+    syncLiveSummaries,
+    platformName,
+  } = useBusinessStore();
+  const { user, businessAccesses, logout } = useAuth();
   const isOwner = user?.role === "OWNER" || user?.role === "DEVELOPER";
   const { isOpen: isSidebarOpen, toggle: toggleSidebar } = useSidebarStore();
   const { isOpen: isAiOpen, toggle: toggleAiChat, close: closeAiChat } = useAiPharmacistStore();
@@ -54,6 +61,58 @@ export function Header() {
     }>
   >([]);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+
+  // Load live per-business metrics (today's sales in WIB, stock value, etc.) from Neon Postgres
+  const lastSummaryFetchRef = React.useRef<number>(0);
+  const fetchLiveSummaries = React.useCallback(() => {
+    if (!user) return;
+    lastSummaryFetchRef.current = Date.now();
+    fetch("/api/hub/summary", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.businesses)) {
+          syncLiveSummaries(d.businesses);
+        }
+      })
+      .catch(() => {});
+  }, [user, syncLiveSummaries]);
+
+  React.useEffect(() => {
+    if (!user) return;
+    fetchLiveSummaries();
+    const interval = setInterval(fetchLiveSummaries, 60 * 1000);
+    const onPosUpdated = () => fetchLiveSummaries();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "last_pos_sale_sync") fetchLiveSummaries();
+    };
+    window.addEventListener("pos_updated", onPosUpdated);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("pos_updated", onPosUpdated);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [user, fetchLiveSummaries]);
+
+  React.useEffect(() => {
+    if (showBusinessMenu && Date.now() - lastSummaryFetchRef.current > 5000) {
+      fetchLiveSummaries();
+    }
+  }, [showBusinessMenu, fetchLiveSummaries]);
+
+  const getUserRoleForSlug = (slug: string): string => {
+    if (user?.role === "DEVELOPER") return "DEVELOPER";
+    if (user?.role === "OWNER") return "OWNER";
+    const acc = businessAccesses.find((a) => a.businessSlug === slug);
+    return acc?.role || user?.role || activeBusiness.role;
+  };
+
+  const visibleBusinesses = isOwner
+    ? availableBusinesses
+    : availableBusinesses.filter((b) =>
+        businessAccesses.some((a) => a.businessSlug === b.slug)
+      );
+  const dropdownBusinesses = visibleBusinesses.length > 0 ? visibleBusinesses : [activeBusiness];
 
   // Load real PBF due-date warning alerts (H-7 up to due date / overdue) — OWNER ONLY
   React.useEffect(() => {
@@ -292,7 +351,7 @@ export function Header() {
                       : "bg-amber-200 text-amber-800"
                   }`}
                 >
-                  {activeBusiness.role}
+                  {getUserRoleForSlug(activeBusiness.slug)}
                 </span>
               </div>
               <div className="flex items-center space-x-1">
@@ -314,7 +373,7 @@ export function Header() {
                     Pilih Unit Bisnis
                   </span>
                   <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
-                    {availableBusinesses.length} Unit Aktif
+                    {dropdownBusinesses.length} Unit Aktif
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
@@ -323,7 +382,7 @@ export function Header() {
               </div>
 
               <div className="space-y-1.5">
-                {availableBusinesses.map((biz) => {
+                {dropdownBusinesses.map((biz) => {
                   const isCurrent = activeBusiness.id === biz.id;
                   const isBizPharm = biz.type === "PHARMACY";
                   const isBizPlastic = biz.type === "RETAIL_PLASTIC";
@@ -380,10 +439,10 @@ export function Header() {
                             {biz.address}
                           </p>
                           <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
-                            <span>Role: <strong className="text-slate-600">{biz.role}</strong></span>
+                            <span>Role: <strong className="text-slate-600">{getUserRoleForSlug(biz.slug)}</strong></span>
                             <span>•</span>
                             <span className="text-emerald-700 font-medium">
-                              Omset: {formatRupiah(biz.stats.todaySales)}
+                              Omset Hari Ini: {statsLoaded ? formatRupiah(biz.stats.todaySales) : "Memuat..."}
                             </span>
                           </div>
                         </div>

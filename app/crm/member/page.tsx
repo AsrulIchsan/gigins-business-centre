@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBusinessStore } from "@/lib/business-store";
@@ -8,14 +8,13 @@ import {
   Users,
   Plus,
   Search,
-  Sparkles,
   Award,
-  Percent,
-  Gift,
   Phone,
   MessageSquare,
+  Trash2,
+  Loader2,
 } from "lucide-react";
-import { MOCK_CUSTOMERS, MockCustomer } from "@/lib/mock-data";
+import { MockCustomer } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -36,11 +35,35 @@ export default function MemberCrmPage() {
   const waHref = isDynamic ? `/b/${activeBusiness.slug}/crm/whatsapp` : "/crm/whatsapp";
 
   const [customers, setCustomers] = useState<MockCustomer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newTier, setNewTier] = useState<"REGULAR" | "SILVER" | "GOLD" | "PLATINUM">("SILVER");
+
+  const loadCustomers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const slug = activeBusiness?.slug || "apotik-tamansari";
+      const res = await fetch(`/api/customers?businessSlug=${encodeURIComponent(slug)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.customers)) {
+        setCustomers(data.customers);
+      }
+    } catch {
+      // leave empty honestly
+    } finally {
+      setLoading(false);
+    }
+  }, [activeBusiness?.slug]);
+
+  useEffect(() => {
+    loadCustomers();
+  }, [loadCustomers]);
 
   const filtered = customers.filter(
     (c) =>
@@ -49,34 +72,56 @@ export default function MemberCrmPage() {
       c.memberCode.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleAddMember = () => {
-    if (!newName || !newPhone) {
+  const handleAddMember = async () => {
+    if (!newName.trim() || !newPhone.trim()) {
       alert("Nama dan nomor WhatsApp wajib diisi!");
       return;
     }
 
-    const discountMap = {
-      REGULAR: 0,
-      SILVER: 3,
-      GOLD: 5,
-      PLATINUM: 7,
-    };
+    setSaving(true);
+    try {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          businessSlug: activeBusiness?.slug || "apotik-tamansari",
+          name: newName.trim(),
+          phone: newPhone.trim(),
+          tier: newTier,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data.customer) {
+        alert(data?.message || "Gagal menyimpan member ke database.");
+        return;
+      }
+      setCustomers((prev) => [data.customer, ...prev]);
+      setIsModalOpen(false);
+      setNewName("");
+      setNewPhone("");
+      alert(`Member ${data.customer.name} (${data.customer.memberCode}) berhasil disimpan permanen!`);
+    } catch {
+      alert("Gagal terhubung ke server.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    const newCust: MockCustomer = {
-      id: `c-${Date.now().toString().slice(-4)}`,
-      name: newName,
-      phone: newPhone,
-      memberCode: `MBR-${(customers.length + 1).toString().padStart(3, "0")}`,
-      tier: newTier,
-      points: 50, // Welcome points
-      discountPct: discountMap[newTier],
-    };
-
-    setCustomers([...customers, newCust]);
-    setIsModalOpen(false);
-    setNewName("");
-    setNewPhone("");
-    alert(`Member ${newCust.name} (${newCust.memberCode}) berhasil didaftarkan!`);
+  const handleDeleteMember = async (cust: MockCustomer) => {
+    if (!confirm(`Hapus member "${cust.name}" (${cust.memberCode})?`)) return;
+    try {
+      const res = await fetch(`/api/customers?id=${encodeURIComponent(cust.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        alert(data?.message || "Gagal menghapus member.");
+        return;
+      }
+      setCustomers((prev) => prev.filter((c) => c.id !== cust.id));
+    } catch {
+      alert("Gagal terhubung ke server.");
+    }
   };
 
   return (
@@ -89,7 +134,7 @@ export default function MemberCrmPage() {
             CRM Pelanggan, Tier Member & Promo Diskon
           </h1>
           <p className="text-xs text-slate-500">
-            Database member apotek, poin loyalitas, tier diskon otomatis saat transaksi di kasir.
+            Database member {activeBusiness?.name}, poin loyalitas, tier diskon otomatis saat transaksi di kasir.
           </p>
         </div>
 
@@ -166,46 +211,70 @@ export default function MemberCrmPage() {
                 </tr>
               </thead>
               <tbody className="divide-y text-slate-700">
-                {filtered.map((cust) => (
-                  <tr key={cust.id} className="hover:bg-slate-50/80">
-                    <td className="p-3 font-mono font-bold text-slate-800">{cust.memberCode}</td>
-                    <td className="p-3 font-semibold text-slate-800">{cust.name}</td>
-                    <td className="p-3 font-mono text-slate-600 flex items-center gap-1.5">
-                      <Phone className="h-3 w-3 text-green-600" />
-                      {cust.phone}
-                    </td>
-                    <td className="p-3">
-                      <Badge
-                        variant={
-                          cust.tier === "PLATINUM"
-                            ? "purple"
-                            : cust.tier === "GOLD"
-                            ? "warning"
-                            : cust.tier === "SILVER"
-                            ? "cyan"
-                            : "secondary"
-                        }
-                        className="text-[10px]"
-                      >
-                        {cust.tier}
-                      </Badge>
-                    </td>
-                    <td className="p-3 text-right font-bold text-emerald-700">
-                      {cust.points} Pts
-                    </td>
-                    <td className="p-3 text-right font-black text-slate-800">
-                      {cust.discountPct}%
-                    </td>
-                    <td className="p-3 text-right space-x-1.5">
-                      <Link href={waHref}>
-                        <Button variant="outline" size="sm" className="h-7 text-xs text-green-700 border-green-200">
-                          <MessageSquare className="h-3 w-3 mr-1" />
-                          Kirim WA
-                        </Button>
-                      </Link>
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin inline mr-2" />
+                      Memuat daftar member dari database...
                     </td>
                   </tr>
-                ))}
+                ) : filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                      Belum ada data member terdaftar di {activeBusiness?.name}.
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((cust) => (
+                    <tr key={cust.id} className="hover:bg-slate-50/80">
+                      <td className="p-3 font-mono font-bold text-slate-800">{cust.memberCode}</td>
+                      <td className="p-3 font-semibold text-slate-800">{cust.name}</td>
+                      <td className="p-3 font-mono text-slate-600 flex items-center gap-1.5">
+                        <Phone className="h-3 w-3 text-green-600" />
+                        {cust.phone}
+                      </td>
+                      <td className="p-3">
+                        <Badge
+                          variant={
+                            cust.tier === "PLATINUM"
+                              ? "purple"
+                              : cust.tier === "GOLD"
+                              ? "warning"
+                              : cust.tier === "SILVER"
+                              ? "cyan"
+                              : "secondary"
+                          }
+                          className="text-[10px]"
+                        >
+                          {cust.tier}
+                        </Badge>
+                      </td>
+                      <td className="p-3 text-right font-bold text-emerald-700">
+                        {cust.points} Pts
+                      </td>
+                      <td className="p-3 text-right font-black text-slate-800">
+                        {cust.discountPct}%
+                      </td>
+                      <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                        <Link href={waHref}>
+                          <Button variant="outline" size="sm" className="h-7 text-xs text-green-700 border-green-200">
+                            <MessageSquare className="h-3 w-3 mr-1" />
+                            Kirim WA
+                          </Button>
+                        </Link>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDeleteMember(cust)}
+                          className="h-7 text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                          title="Hapus member"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -262,8 +331,19 @@ export default function MemberCrmPage() {
             <Button variant="outline" onClick={() => setIsModalOpen(false)}>
               Batal
             </Button>
-            <Button onClick={handleAddMember} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
-              Simpan & Terbitkan Kartu
+            <Button
+              onClick={handleAddMember}
+              disabled={saving}
+              className="bg-emerald-600 hover:bg-emerald-700 font-bold"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  Menyimpan...
+                </>
+              ) : (
+                "Simpan & Terbitkan Kartu"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

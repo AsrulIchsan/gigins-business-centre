@@ -70,34 +70,47 @@ export default function DashboardPage() {
   }>>([]);
 
   useEffect(() => {
+    let active = true;
     const slug = activeBusiness.slug;
-    fetch(`/api/hub/summary?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const s = d?.businesses?.[0];
-        if (s) {
-          setLiveStats({
-            todaySales: s.todayRevenue || 0,
-            txCount: s.todayTransactions || 0,
-            totalStockValue: s.totalStockValue || 0,
-            lowStockCount: s.lowStockCount || 0,
-            productCount: s.productCount || 0,
-          });
-        }
-      })
-      .catch(() => {});
+
+    const loadSummary = () => {
+      fetch(`/api/hub/summary?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const s = d?.businesses?.[0];
+          if (active && s) {
+            setLiveStats({
+              todaySales: s.todayRevenue || 0,
+              txCount: s.todayTransactions || 0,
+              totalStockValue: s.totalStockValue || 0,
+              lowStockCount: s.lowStockCount || 0,
+              productCount: s.productCount || 0,
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    loadSummary();
+
+    const onPosUpdated = () => loadSummary();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "last_pos_sale_sync") loadSummary();
+    };
+    window.addEventListener("pos_updated", onPosUpdated);
+    window.addEventListener("storage", onStorage);
 
     if (isPharmacy) {
       fetch(`/api/online-orders?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
+          if (!active) return;
           if (d?.success && Array.isArray(d.orders)) {
             setOnlineOrders(d.orders.slice(0, 5));
           } else {
             setOnlineOrders([]);
           }
         })
-        .catch(() => setOnlineOrders([]));
+        .catch(() => active && setOnlineOrders([]));
       setLowStockItems([]);
       setBestSellers([]);
     } else {
@@ -105,6 +118,7 @@ export default function DashboardPage() {
       fetch(`/api/products?businessSlug=${encodeURIComponent(slug)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
+          if (!active) return;
           const list = Array.isArray(d?.products) ? d.products : [];
           const low = list
             .filter((p: any) => Number(p.totalStock ?? 0) < 3 || (Number(p.minStock || 0) > 0 && Number(p.totalStock ?? 0) <= Number(p.minStock)))
@@ -119,21 +133,28 @@ export default function DashboardPage() {
             }));
           setLowStockItems(low);
         })
-        .catch(() => setLowStockItems([]));
+        .catch(() => active && setLowStockItems([]));
 
       fetch(`/api/laporan/fast-moving?businessSlug=${encodeURIComponent(slug)}&days=7&limit=6`, {
         cache: "no-store",
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
+          if (!active) return;
           if (d?.success && Array.isArray(d.items)) {
             setBestSellers(d.items);
           } else {
             setBestSellers([]);
           }
         })
-        .catch(() => setBestSellers([]));
+        .catch(() => active && setBestSellers([]));
     }
+
+    return () => {
+      active = false;
+      window.removeEventListener("pos_updated", onPosUpdated);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [activeBusiness.slug, isPharmacy]);
 
   const expiredAlerts: Array<{

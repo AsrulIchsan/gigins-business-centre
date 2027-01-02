@@ -502,7 +502,7 @@ export default function StoreCustomerOrdersPage() {
                       No. WhatsApp Terdaftar: <b className="font-mono text-slate-700">{ord.phone}</b>
                     </span>
                     <a
-                      href={`https://wa.me/628122334455?text=${waText}`}
+                      href={`https://wa.me/6283121415683?text=${waText}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

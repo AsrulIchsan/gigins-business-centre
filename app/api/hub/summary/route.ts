@@ -44,8 +44,12 @@ export async function GET(request: NextRequest) {
       (b) => isOwner || canAccessBusiness(session, b.slug)
     );
 
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // Compute start of today in WIB (UTC+7) so Vercel UTC runtime matches Indramayu local date
+    const now = new Date();
+    const wibMs = now.getTime() + 7 * 60 * 60 * 1000;
+    const wibDate = new Date(wibMs);
+    wibDate.setUTCHours(0, 0, 0, 0);
+    const startOfToday = new Date(wibDate.getTime() - 7 * 60 * 60 * 1000);
 
     const summaries = await Promise.all(
       visibleBusinesses.map(async (biz) => {

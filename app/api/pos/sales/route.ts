@@ -158,8 +158,14 @@ export async function GET(request: NextRequest) {
         change: Number(meta.change ?? 0),
         cashier: single.createdBy?.name || "Kasir",
         businessName: single.business?.name || "Apotik Tamansari",
-        businessAddress: single.business?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
-        businessPhone: single.business?.phone || "083121415683",
+        businessAddress:
+          single.business?.address ||
+          (single.business?.type === "PHARMACY"
+            ? "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia."
+            : ""),
+        businessPhone:
+          single.business?.phone ||
+          (single.business?.type === "PHARMACY" ? "083121415683" : ""),
         status: single.status as PosSaleRecord["status"],
         createdAt: single.createdAt.toISOString(),
       };
@@ -256,8 +262,14 @@ export async function GET(request: NextRequest) {
         change: Number(meta.change ?? 0),
         cashier: s.createdBy?.name || "Kasir",
         businessName: s.business?.name || "Apotik Tamansari",
-        businessAddress: s.business?.address || "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia.",
-        businessPhone: s.business?.phone || "083121415683",
+        businessAddress:
+          s.business?.address ||
+          (s.business?.type === "PHARMACY"
+            ? "Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kecamatan Lelea, Kabupaten Indramayu, Provinsi Jawa Barat, Indonesia."
+            : ""),
+        businessPhone:
+          s.business?.phone ||
+          (s.business?.type === "PHARMACY" ? "083121415683" : ""),
         status: s.status as PosSaleRecord["status"],
         createdAt: s.createdAt.toISOString(),
       };
