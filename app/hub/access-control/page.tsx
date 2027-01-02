@@ -302,7 +302,7 @@ export default function AccessControlPage() {
     if (assignMainan) {
       assigned.push({
         slug: "toko-mainan-pasar-lelea",
-        name: "Toko Mainan Pasar Lelea",
+        name: "Happy Kids",
         type: "RETAIL_TOYS" as const,
         role: roleMainan,
         permissions: permissionsMainan,
@@ -531,7 +531,7 @@ export default function AccessControlPage() {
               >
                 <option value="ALL">Semua Unit Bisnis</option>
                 <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
-                <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                <option value="toko-mainan-pasar-lelea">🧸 Happy Kids</option>
                 <option value="toko-plastik">📦 Toko Plastik</option>
               </select>
 
@@ -1012,7 +1012,7 @@ export default function AccessControlPage() {
                     )}
                   </div>
 
-                  {/* Toko Mainan Pasar Lelea Card */}
+                  {/* Happy Kids Card */}
                   <div
                     className={`p-4 rounded-2xl border transition-all ${
                       assignMainan
@@ -1034,7 +1034,7 @@ export default function AccessControlPage() {
                           className="flex items-center gap-2 font-bold text-slate-900 text-sm cursor-pointer"
                         >
                           <Store className="w-4 h-4 text-amber-600" />
-                          Toko Mainan Pasar Lelea (Retail Mainan)
+                          Happy Kids (Retail Mainan)
                         </label>
                       </div>
 
@@ -1082,7 +1082,7 @@ export default function AccessControlPage() {
                       <div className="mt-3 pt-3 border-t border-amber-200/60">
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-xs font-bold text-slate-700">
-                            Izin Khusus di Toko Mainan ({permissionsMainan.length} dipilih):
+                            Izin Khusus di Happy Kids ({permissionsMainan.length} dipilih):
                           </span>
                           <div className="flex gap-2">
                             <button

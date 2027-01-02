@@ -62,7 +62,7 @@ export default function AksesPage() {
   const slug = (params?.businessSlug as string) || "apotik-tamansari";
   const isPharmacy = slug === "apotik-tamansari";
   const isPlastic = slug === "toko-plastik";
-  const businessName = isPharmacy ? "Apotik Tamansari" : isPlastic ? "Toko Plastik" : "Toko Mainan Pasar Lelea";
+  const businessName = isPharmacy ? "Apotik Tamansari" : isPlastic ? "Toko Plastik" : "Happy Kids";
 
   const [staffList, setStaffList] = useState<BusinessStaff[]>([]);
   const [formPassword, setFormPassword] = useState("");

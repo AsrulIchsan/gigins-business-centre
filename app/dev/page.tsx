@@ -422,7 +422,7 @@ export default function DevConsolePage() {
             { href: "/hub", label: "Portal Owner (/hub)" },
             { href: "/hub/subscription", label: "Lihat Halaman Token Owner" },
             { href: "/b/apotik-tamansari/dashboard", label: "Apotik Tamansari" },
-            { href: "/b/toko-mainan-pasar-lelea/dashboard", label: "Toko Mainan" },
+            { href: "/b/toko-mainan-pasar-lelea/dashboard", label: "Happy Kids" },
             { href: "/b/toko-plastik/dashboard", label: "Toko Plastik" },
           ].map((l) => (
             <Link

@@ -32,7 +32,7 @@ const INITIAL_BUSINESSES = [
   {
     id: "biz-toko-mainan-lelea",
     slug: "toko-mainan-pasar-lelea",
-    name: "Toko Mainan Pasar Lelea",
+    name: "Happy Kids",
     type: "RETAIL_TOYS",
     icon: Gamepad2,
     color: "amber",
@@ -514,9 +514,9 @@ export default function HubPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-gray-900 block group-hover:text-amber-600">
-                Kasir POS Toko Mainan
+                Kasir POS Happy Kids
               </span>
-              <span className="text-[11px] text-gray-500">Unit Toko Mainan Pasar Lelea</span>
+              <span className="text-[11px] text-gray-500">Unit Happy Kids</span>
             </div>
           </Link>
 

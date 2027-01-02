@@ -37,5 +37,5 @@ export default async function HubLayout({ children }: { children: React.ReactNod
 
 export const metadata = {
   title: "Owner Portal — Gigin's Business Centre",
-  description: "Platform Manajemen Multi-Bisnis Terpadu: Apotik Tamansari & Toko Mainan Pasar Lelea",
+  description: "Platform Manajemen Multi-Bisnis Terpadu: Apotik Tamansari & Happy Kids",
 };

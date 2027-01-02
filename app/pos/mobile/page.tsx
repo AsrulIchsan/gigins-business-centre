@@ -191,7 +191,7 @@ export default function MobilePosPage() {
           <div className="text-center">
             <h1 className="font-bold text-sm">POS Kasir Mobile</h1>
             <p className="text-[10px] text-white/90">
-              Kasir: <b>{user?.name || "Kasir HP"}</b> &bull; {isPharmacy ? "Apotik" : isPlastic ? "Toko Plastik" : "Toko Mainan"}
+              Kasir: <b>{user?.name || "Kasir HP"}</b> &bull; {isPharmacy ? "Apotik" : isPlastic ? "Toko Plastik" : "Happy Kids"}
             </p>
           </div>
           <button

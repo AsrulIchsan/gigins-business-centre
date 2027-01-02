@@ -37,7 +37,7 @@
 | Unit Bisnis | Slug | Tipe (`BusinessType`) | Catatan Utama |
 |---|---|---|---|
 | **APOTEK TAMANSARI** | `apotik-tamansari` | `PHARMACY` | POS, FIFO batch/expired, PBF, Pesanan (SP PBF PDF A4), Webstore publik (`/store`), Tanya Asisten Obat AI (staf & publik) |
-| **Toko Mainan Pasar Lelea** | `toko-mainan-pasar-lelea` | `RETAIL_TOYS` | POS, produk `Coin` (1 Coin Rp 1.500 / Paket 4 Coin Rp 5.000), 12 varian `ICE CREAM / AICE`, Master Data tanpa kolom Expired, Stok Menipis & Terlaris riil |
+| **Happy Kids** | `toko-mainan-pasar-lelea` | `RETAIL_TOYS` | POS, produk `Coin` (1 Coin Rp 1.500 / Paket 4 Coin Rp 5.000), 12 varian `ICE CREAM / AICE`, Master Data tanpa kolom Expired, Stok Menipis & Terlaris riil *(sebelumnya bernama Toko Mainan Pasar Lelea)* |
 | **Toko Plastik** | `toko-plastik` | `RETAIL_PLASTIC` | POS, Master Data tanpa kolom Expired, Stok, Laporan Owner |
 
 #### Identitas Resmi APOTEK TAMANSARI
@@ -69,7 +69,7 @@
 
 - **Adaptive Web Design (Single UI, Fluid Scale)**: Tidak memisahkan menu HP vs Desktop — menggunakan `font-size: clamp(15px, 0.65vw + 9.5px, 19.2px)` (menggantikan CSS `zoom`), `100dvh`, `viewport-fit=cover`, `.safe-bottom`, dan grid/tabel responsif lintas HP–tablet–desktop (~120% nyaman di monitor lebar tanpa memotong modal atau POS)
 - **Single Source of Truth**: Seluruh katalog, batch, transaksi POS, beban operasional, SP PBF, konfigurasi WA, dan langganan tersimpan di **Neon Postgres** (cache legacy transaksi POS `localStorage` telah dihapus)
-- **Audit-Ready & Zero Fake Data**: Mutasi stok/batch menghasilkan `StockCard` dan `ActivityLog`; tanggal expired tidak diisi otomatis dengan placeholder (`2027-12-31` sudah dihapus dan dikosongkan ke `NULL`); kolom `Expired` disembunyikan untuk unit non-apotek (`Toko Mainan` & `Toko Plastik`)
+- **Audit-Ready & Zero Fake Data**: Mutasi stok/batch menghasilkan `StockCard` dan `ActivityLog`; tanggal expired tidak diisi otomatis dengan placeholder (`2027-12-31` sudah dihapus dan dikosongkan ke `NULL`); kolom `Expired` disembunyikan untuk unit non-apotek (`Happy Kids` & `Toko Plastik`)
 - **FIFO / FEFO Strict**: Pengurangan stok selalu memprioritaskan batch dengan `expiredDate` terdekat (`NULLS LAST`)
 - **Double-Entry & Real COGS Accounting**: Laba Rugi menggunakan HPP FIFO riil + `OperatingExpense` harian/bulanan pro-rata; Neraca Keuangan membaca saldo riil `ProductBatch`, `Purchase`, `Sale`, dan `OperatingExpense`
 - **Riwayat Pesanan Fokus Kanal Aktif**: Kanal `KlikDokter` dan `Marketplace` telah dihapus — hanya menampilkan `Kasir POS (Offline)` dan `Webstore Apotik`

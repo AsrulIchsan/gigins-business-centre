@@ -61,11 +61,11 @@ async function main() {
   });
   console.log(`   ✅ Bisnis 1 Terdaftar: "${apotik.name}" (ID: ${apotik.id}, Slug: ${apotik.slug}, Tipe: ${apotik.type})`);
 
-  // Unit Bisnis 2: Toko Mainan Pasar Lelea (RETAIL_TOYS)
+  // Unit Bisnis 2: Happy Kids (RETAIL_TOYS)
   const tokoMainan = await prisma.business.upsert({
     where: { slug: "toko-mainan-pasar-lelea" },
     update: {
-      name: "Toko Mainan Pasar Lelea",
+      name: "Happy Kids",
       type: BusinessType.RETAIL_TOYS,
       enabledModules: [
         "pos",
@@ -83,7 +83,7 @@ async function main() {
       isActive: true,
     },
     create: {
-      name: "Toko Mainan Pasar Lelea",
+      name: "Happy Kids",
       slug: "toko-mainan-pasar-lelea",
       type: BusinessType.RETAIL_TOYS,
       enabledModules: [
@@ -219,7 +219,7 @@ async function main() {
       role: BusinessRole.OWNER,
     },
   });
-  console.log(`   ✅ Akses Bisnis: Admin -> Toko Mainan Pasar Lelea [OWNER]`);
+  console.log(`   ✅ Akses Bisnis: Admin -> Happy Kids [OWNER]`);
 
   // Assign apoteker jika ada ke Apotik Tamansari sebagai MANAGER
   const apoteker = await prisma.user.findFirst({
@@ -266,9 +266,9 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
-  // 4. STARTER MASTER DATA UNTUK "TOKO MAINAN PASAR LELEA" (SIAP PAKAI)
+  // 4. STARTER MASTER DATA UNTUK "HAPPY KIDS" (SIAP PAKAI)
   // ---------------------------------------------------------------------------
-  console.log("\n📌 4. Menyiapkan Starter Master Data untuk Toko Mainan Pasar Lelea...");
+  console.log("\n📌 4. Menyiapkan Starter Master Data untuk Happy Kids...");
 
   // Kategori Mainan
   const toyCategories = [
@@ -395,7 +395,7 @@ async function main() {
   console.log("🎉 MIGRASI KE MULTI-BUSINESS SELESAI DENGAN SUKSES!");
   console.log("   Unit Bisnis Aktif:");
   console.log("   1. Apotik Tamansari (PHARMACY)");
-  console.log("   2. Toko Mainan Pasar Lelea (RETAIL_TOYS)");
+  console.log("   2. Happy Kids (RETAIL_TOYS)");
   console.log("   Seluruh data lama telah dialokasikan ke Apotik Tamansari.");
   console.log("   Akun admin utama telah memiliki role OWNER pada kedua bisnis.");
   console.log("=================================================================\n");

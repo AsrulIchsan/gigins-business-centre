@@ -77,7 +77,7 @@ async function main() {
   const tokoMainan = await prisma.business.upsert({
     where: { slug: "toko-mainan-pasar-lelea" },
     update: {
-      name: "Toko Mainan Pasar Lelea",
+      name: "Happy Kids",
       type: BusinessType.RETAIL_TOYS,
       isActive: true,
       address: "Pasar Lelea Blok B No. 12, Lelea, Indramayu, Jawa Barat",
@@ -86,7 +86,7 @@ async function main() {
     },
     create: {
       id: "biz-toko-mainan-lelea",
-      name: "Toko Mainan Pasar Lelea",
+      name: "Happy Kids",
       slug: "toko-mainan-pasar-lelea",
       type: BusinessType.RETAIL_TOYS,
       isActive: true,

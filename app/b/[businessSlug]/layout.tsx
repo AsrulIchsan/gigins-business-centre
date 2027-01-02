@@ -82,7 +82,7 @@ export default async function BusinessLayout({ children, params }: BusinessLayou
 export async function generateMetadata({ params }: { params: { businessSlug: string } }) {
   const slugToName: Record<string, string> = {
     "apotik-tamansari": "Apotik Tamansari",
-    "toko-mainan-pasar-lelea": "Toko Mainan Pasar Lelea",
+    "toko-mainan-pasar-lelea": "Happy Kids",
     "toko-plastik": "Toko Plastik",
   };
   const name = slugToName[params.businessSlug] ?? "Gigin's Business Centre";

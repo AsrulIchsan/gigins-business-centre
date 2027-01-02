@@ -384,7 +384,7 @@ export default function AuditLogsPage() {
                   >
                     <option value="ALL">Semua Unit Bisnis</option>
                     <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
-                    <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                    <option value="toko-mainan-pasar-lelea">🧸 Happy Kids</option>
                     <option value="toko-plastik">📦 Toko Plastik</option>
                     <option value="all">🏢 Portal Utama</option>
                   </select>
@@ -560,7 +560,7 @@ export default function AuditLogsPage() {
                   >
                     <option value="ALL">Semua Unit Bisnis</option>
                     <option value="apotik-tamansari">🏥 Apotik Tamansari</option>
-                    <option value="toko-mainan-pasar-lelea">🧸 Toko Mainan Pasar Lelea</option>
+                    <option value="toko-mainan-pasar-lelea">🧸 Happy Kids</option>
                     <option value="toko-plastik">📦 Toko Plastik</option>
                   </select>
 

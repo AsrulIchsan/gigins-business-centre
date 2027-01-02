@@ -314,7 +314,7 @@ export default function DashboardPage() {
       {/* Main Feature Action Tiles */}
       <div>
         <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">
-          {isPharmacy ? "Akses Cepat Modul Apotek" : isPlastic ? "Akses Cepat Modul Toko Plastik" : "Akses Cepat Modul Toko Mainan"}
+          {isPharmacy ? "Akses Cepat Modul Apotek" : isPlastic ? "Akses Cepat Modul Toko Plastik" : "Akses Cepat Modul Happy Kids"}
         </h2>
         <div className={`grid grid-cols-2 sm:grid-cols-3 ${isOwner ? "lg:grid-cols-6" : "lg:grid-cols-4"} gap-3`}>
           <Link href={bHref("/pos")} className="group">
@@ -450,7 +450,7 @@ export default function DashboardPage() {
               <div>
                 <CardTitle className="text-base flex items-center gap-2 text-amber-700">
                   <Package className="h-4 w-4" />
-                  Status Stok Menipis & Reorder ({isPlastic ? "Toko Plastik" : "Toko Mainan"})
+                  Status Stok Menipis & Reorder ({isPlastic ? "Toko Plastik" : "Happy Kids"})
                 </CardTitle>
                 <CardDescription>
                   {isPlastic
@@ -572,7 +572,7 @@ export default function DashboardPage() {
                 <CardDescription>
                   {isPlastic
                     ? "Item plastik & kemasan dengan perputaran stok tercepat di Toko Plastik"
-                    : "Item dengan perputaran stok tercepat di Toko Mainan Pasar Lelea"}
+                    : "Item dengan perputaran stok tercepat di Happy Kids"}
                 </CardDescription>
               </div>
               <Link href={bHref("/pos")}>

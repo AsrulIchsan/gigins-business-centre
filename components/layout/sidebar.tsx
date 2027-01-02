@@ -109,10 +109,10 @@ export function Sidebar() {
       ]
     : [
         {
-          title: isPlastic ? "OPERASIONAL TOKO PLASTIK" : "OPERASIONAL TOKO MAINAN",
+          title: isPlastic ? "OPERASIONAL TOKO PLASTIK" : "OPERASIONAL HAPPY KIDS",
           items: [
             { title: "Dashboard Overview", href: "/", icon: LayoutDashboard },
-            { title: isPlastic ? "Kasir POS Plastik" : "Kasir POS Mainan", href: "/pos", icon: ShoppingCart },
+            { title: isPlastic ? "Kasir POS Plastik" : "Kasir POS Happy Kids", href: "/pos", icon: ShoppingCart },
             { title: "Riwayat Pesanan & Transaksi", href: "/online-orders", icon: Clock },
           ],
         },
@@ -132,7 +132,7 @@ export function Sidebar() {
           title: "CRM & PELANGGAN TOKO",
           items: [
             { title: "Member & Diskon Pelanggan", href: "/crm/member", icon: Users },
-            { title: isPlastic ? "WhatsApp Promo Plastik" : "WhatsApp Promo Mainan", href: "/crm/whatsapp", icon: MessageSquare, badge: "WA" },
+            { title: isPlastic ? "WhatsApp Promo Plastik" : "WhatsApp Promo Happy Kids", href: "/crm/whatsapp", icon: MessageSquare, badge: "WA" },
           ],
         },
         {

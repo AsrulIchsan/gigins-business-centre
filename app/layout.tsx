@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Gigin's Business Centre — Multi-Business ERP & POS",
   description:
-    "Platform Multi-Business ERP & POS Terpadu menaungi Apotik Tamansari (Farmasi) & Toko Mainan Pasar Lelea (Retail Mainan) dengan FIFO Kedaluwarsa, Satuan Bertingkat, Kasir Mobile & Akuntansi Lengkap.",
+    "Platform Multi-Business ERP & POS Terpadu menaungi Apotik Tamansari (Farmasi) & Happy Kids (Retail Mainan) dengan FIFO Kedaluwarsa, Satuan Bertingkat, Kasir Mobile & Akuntansi Lengkap.",
   manifest: "/manifest.json",
   icons: {
     icon: [

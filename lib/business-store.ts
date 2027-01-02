@@ -77,7 +77,7 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
   },
   {
     id: "biz-toko-mainan-lelea",
-    name: "Toko Mainan Pasar Lelea",
+    name: "Happy Kids",
     slug: "toko-mainan-pasar-lelea",
     type: "RETAIL_TOYS",
     typeLabel: "Retail & Grosir Mainan",
@@ -182,7 +182,7 @@ export const useBusinessStore = create<BusinessStoreState>()(
     }),
     {
       name: "gigins_business_centre_session",
-      version: 2,
+      version: 3,
       migrate: (persistedState: any) => {
         const slug = persistedState?.activeBusiness?.slug;
         const fresh = BUSINESS_UNITS.find((b) => b.slug === slug) || BUSINESS_UNITS[0];
