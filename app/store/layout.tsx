@@ -44,7 +44,7 @@ function StoreNavbar() {
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="font-medium">
-              APOTEK TAMANSARI Resmi Berizin &bull; Izin: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026
+              APOTEK TAMANSARI Resmi Berizin &bull; SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026
             </span>
           </div>
           <div className="flex items-center gap-4 text-emerald-200">
@@ -242,7 +242,7 @@ function StoreFooter() {
             </p>
             <div className="pt-2 text-[11px] text-emerald-400 font-mono space-y-0.5">
               <p>APJ: apt. SATRIO, S.Farm</p>
-              <p>Izin Apotek: 17062501117540004</p>
+              <p>SIA: 17062501117540004</p>
               <p>SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
               <p>STRA: TO000001131968847</p>
             </div>

@@ -46,7 +46,7 @@
 |---|---|
 | **Nama Usaha** | `APOTEK TAMANSARI` (slug sistem: `apotik-tamansari`) |
 | **No. Telp / WA** | `083121415683` (`wa.me/6283121415683`) |
-| **Izin Apotek** | `17062501117540004` |
+| **SIA** | `17062501117540004` |
 | **Apoteker Penanggung Jawab (APJ)** | `apt. SATRIO, S.Farm` |
 | **Nomor SIPA** | `503/0262/SIPA/BIDANG PERIZINAN/2026` |
 | **Nomor STRA** | `TO000001131968847` |

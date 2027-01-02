@@ -236,7 +236,7 @@ export function generateSuratPesananPdfBuffer(
   const phoneText = sp.senderPhone || (isPharmacy ? OFFICIAL_PHARMACY_INFO.phone : "");
   const izinText = sp.izinNumber || (isPharmacy ? OFFICIAL_PHARMACY_INFO.izinApotek : "");
   if (phoneText) line1Parts.push(`Telp/WA: ${phoneText}`);
-  if (izinText) line1Parts.push(`Izin Apotek: ${izinText}`);
+  if (izinText) line1Parts.push(`SIA: ${izinText}`);
   if (line1Parts.length > 0) {
     doc.text(line1Parts.join("   |   "), marginX, y);
     y += 3.8;

@@ -44,7 +44,7 @@ export const BUSINESS_UNITS: BusinessUnit[] = [
     themeColor: "emerald",
     role: "OWNER",
     responsiblePerson: "apt. SATRIO, S.Farm (APJ)",
-    licenseNumber: "Izin Apotek: 17062501117540004 | SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026 | STRA: TO000001131968847",
+    licenseNumber: "SIA: 17062501117540004 | SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026 | STRA: TO000001131968847",
     enabledModules: [
       "pos",
       "pos_mobile",

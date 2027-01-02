@@ -1873,7 +1873,7 @@ export default function PosPage() {
               <div className="text-center border-b pb-2">
                 <p className="font-bold text-sm uppercase">{completedSale.businessName || "APOTIK TAMANSARI"}</p>
                 <p className="text-[10px] text-slate-500">Jl. Raya Lelea - Tugu RT 12 RW 03 Desa Lelea, Kec. Lelea, Kab. Indramayu, Jawa Barat &bull; 083121415683</p>
-                <p className="text-[10px] text-slate-500">Izin Apotek: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+                <p className="text-[10px] text-slate-500">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
               </div>
 
               <div className="flex justify-between text-[11px] text-slate-600">

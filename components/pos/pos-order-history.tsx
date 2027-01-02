@@ -1470,7 +1470,7 @@ export default function PosOrderHistory({
                 <p className="font-bold text-sm tracking-wide">{businessName}</p>
                 <p className="text-[11px] text-slate-500">{businessAddress}</p>
                 <p className="text-[11px] text-slate-500">Telp: {businessPhone}</p>
-                <p className="text-[10px] text-slate-400">Izin Apotek: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
+                <p className="text-[10px] text-slate-400">SIA: 17062501117540004 &bull; SIPA: 503/0262/SIPA/BIDANG PERIZINAN/2026</p>
               </div>
 
               {/* Info Transaksi */}
